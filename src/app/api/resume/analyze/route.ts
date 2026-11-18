@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ingestAndAnalyzeResume } from "@/modules/resume/resume.service";
+import { getUserId } from "@/modules/auth/session";
 import { logger } from "@/lib/logger";
 
 export const runtime = "nodejs"; // pdf-parse/mammoth need the Node runtime
@@ -7,12 +8,14 @@ export const maxDuration = 60;
 
 /**
  * POST /api/resume/analyze
- * multipart/form-data with a `file` field (PDF/DOCX/TXT).
- *
- * TODO(auth): replace the placeholder userId with the authenticated session
- * user once Auth.js is wired (see docs/ROADMAP.md — M1).
+ * multipart/form-data with a `file` field (PDF/DOCX/TXT). Requires auth.
  */
 export async function POST(req: NextRequest) {
+  const userId = await getUserId();
+  if (!userId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const form = await req.formData();
     const file = form.get("file");
@@ -20,9 +23,6 @@ export async function POST(req: NextRequest) {
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "Missing 'file' field" }, { status: 400 });
     }
-
-    // Placeholder until auth is wired.
-    const userId = "demo-user";
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const result = await ingestAndAnalyzeResume({

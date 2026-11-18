@@ -1,10 +1,12 @@
 import { completeStructured, CLAUDE_MODEL } from "@/lib/ai/anthropic";
+import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import {
   resumeAnalysisSchema,
   resumeAnalysisJsonSchema,
   type ResumeAnalysisResult,
 } from "./resume.types";
+import { buildMockAnalysis } from "./resume.mock";
 
 const SYSTEM_PROMPT = `You are an expert technical recruiter and resume analyst.
 Analyze the candidate's resume and extract a structured assessment:
@@ -28,6 +30,13 @@ export async function analyzeResume(rawText: string): Promise<{
 }> {
   if (rawText.trim().length < 50) {
     throw new Error("Resume text is too short to analyze");
+  }
+
+  // Dev/test mode: skip Claude entirely and return a deterministic sample so the
+  // full upload → analyze → results pipeline can be exercised without cost.
+  if (env.AI_MODE === "mock") {
+    logger.info("Analyzing resume (MOCK mode)", { chars: rawText.length });
+    return { result: buildMockAnalysis(rawText), modelUsed: "mock" };
   }
 
   logger.info("Analyzing resume", { chars: rawText.length });

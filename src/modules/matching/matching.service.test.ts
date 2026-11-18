@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scoreMatch } from "./matching.service";
+import { scoreMatch } from "./matching.logic";
 
 describe("scoreMatch", () => {
   it("scores a full match as 100 and meets the threshold", () => {

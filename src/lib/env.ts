@@ -20,6 +20,12 @@ const envSchema = z.object({
 
   ANTHROPIC_API_KEY: z.string().startsWith("sk-ant-", "Expected an Anthropic API key"),
   ANTHROPIC_MODEL: z.string().default("claude-opus-4-8"),
+  // "live" calls Claude; "mock" returns a deterministic sample analysis so the
+  // pipeline/UI can be tested without API charges.
+  AI_MODE: z.enum(["live", "mock"]).default("live"),
+
+  // Object storage for uploaded resume files (local disk in dev).
+  STORAGE_DIR: z.string().default(".uploads"),
 
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
@@ -32,6 +38,12 @@ const envSchema = z.object({
 export type Env = z.infer<typeof envSchema>;
 
 function loadEnv(): Env {
+  // Allow builds/CI (where real secrets are absent) to skip strict validation.
+  // e.g. `SKIP_ENV_VALIDATION=1 next build`. Never set this at runtime.
+  if (process.env.SKIP_ENV_VALIDATION) {
+    return process.env as unknown as Env;
+  }
+
   const parsed = envSchema.safeParse(process.env);
   if (!parsed.success) {
     const issues = parsed.error.issues

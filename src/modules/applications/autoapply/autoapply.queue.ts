@@ -1,5 +1,4 @@
-import { Queue } from "bullmq";
-import IORedis from "ioredis";
+import { Queue, type ConnectionOptions } from "bullmq";
 import { env } from "@/lib/env";
 
 /**
@@ -19,10 +18,18 @@ export interface AutoApplyJobData {
   portal: string;
 }
 
-// BullMQ requires maxRetriesPerRequest: null on the ioredis connection.
-export const redisConnection = new IORedis(env.REDIS_URL, {
+// Share connection *options* (not an instance) so BullMQ builds its own
+// ioredis client — avoids the dual-package type clash between our top-level
+// ioredis and the copy bundled inside bullmq. Parsed from REDIS_URL.
+const redisUrl = new URL(env.REDIS_URL);
+export const redisConnection: ConnectionOptions = {
+  host: redisUrl.hostname,
+  port: Number(redisUrl.port) || 6379,
+  username: redisUrl.username || undefined,
+  password: redisUrl.password || undefined,
+  // BullMQ requires this to be null on its connection.
   maxRetriesPerRequest: null,
-});
+};
 
 export const autoApplyQueue = new Queue<AutoApplyJobData>(AUTOAPPLY_QUEUE, {
   connection: redisConnection,

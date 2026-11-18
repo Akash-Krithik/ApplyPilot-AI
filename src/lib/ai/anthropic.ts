@@ -30,11 +30,16 @@ if (env.NODE_ENV !== "production") {
 export const CLAUDE_MODEL = env.ANTHROPIC_MODEL;
 
 /**
- * Run a single structured-output completion: Claude returns JSON validated
- * against `schema`. Used by the resume analyzer and matcher.
+ * Run a single completion that returns JSON matching `schema`, then parse it.
+ * Used by the resume analyzer and matcher.
  *
- * Pass a JSON Schema (the same shape Zod's schema compiles to). We keep this
- * generic so feature modules own their own schemas/types.
+ * The caller re-validates the parsed object with Zod (defense in depth), so this
+ * helper only needs to coax valid JSON out of the model and extract it.
+ *
+ * NOTE: We instruct-and-parse rather than using the newer native structured
+ * outputs API (`output_config.format` / `messages.parse`) because those require
+ * a newer @anthropic-ai/sdk. When we bump the SDK (see docs/ROADMAP.md — M2),
+ * switch this to native structured outputs for hard schema guarantees.
  */
 export async function completeStructured(params: {
   system?: string;
@@ -43,19 +48,34 @@ export async function completeStructured(params: {
   maxTokens?: number;
   adaptiveThinking?: boolean;
 }): Promise<unknown> {
+  const schemaInstruction = `You MUST respond with a single JSON object that conforms exactly to this JSON Schema. Output ONLY the JSON — no markdown fences, no prose.\n\nJSON Schema:\n${JSON.stringify(params.schema)}`;
+  const system = params.system
+    ? `${params.system}\n\n${schemaInstruction}`
+    : schemaInstruction;
+
   const message = await anthropic.messages.create({
     model: CLAUDE_MODEL,
     max_tokens: params.maxTokens ?? 8000,
     ...(params.adaptiveThinking ? { thinking: { type: "adaptive" as const } } : {}),
-    ...(params.system ? { system: params.system } : {}),
-    output_config: { format: { type: "json_schema", schema: params.schema } },
+    system,
     messages: [{ role: "user", content: params.prompt }],
   });
 
-  // With output_config.format, the first text block is the validated JSON.
   const block = message.content.find((b) => b.type === "text");
   if (!block || block.type !== "text") {
     throw new Error("Claude returned no text content for structured output");
   }
-  return JSON.parse(block.text);
+  return JSON.parse(extractJson(block.text));
+}
+
+/** Pull the JSON object out of a model response, tolerating stray fences/prose. */
+function extractJson(text: string): string {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const candidate = (fenced?.[1] ?? text).trim();
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end === -1 || end < start) {
+    throw new Error("No JSON object found in model response");
+  }
+  return candidate.slice(start, end + 1);
 }

@@ -20,6 +20,8 @@ model User {
   name          String?
   image         String?
   emailVerified DateTime?
+  // Set for email/password (Credentials) accounts; null for OAuth-only users.
+  passwordHash  String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

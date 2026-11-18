@@ -51,8 +51,8 @@ export async function POST(req: NextRequest) {
           stripeCustomerId: String(sub.customer),
           stripeSubscriptionId: sub.id,
           status: mapStatus(sub.status),
-          currentPeriodEnd: sub.items.data[0]?.current_period_end
-            ? new Date(sub.items.data[0].current_period_end * 1000)
+          currentPeriodEnd: sub.current_period_end
+            ? new Date(sub.current_period_end * 1000)
             : null,
           cancelAtPeriodEnd: sub.cancel_at_period_end,
         });

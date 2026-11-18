@@ -15,7 +15,7 @@ export const stripe: Stripe | null = isStripeConfigured
   ? (globalForStripe.stripe ??
     new Stripe(env.STRIPE_SECRET_KEY as string, {
       // Pin the API version so upgrades are deliberate, not implicit.
-      apiVersion: "2025-11-24.acacia" as Stripe.LatestApiVersion,
+      apiVersion: "2025-02-24.acacia",
       typescript: true,
       appInfo: { name: "ApplyPilot AI" },
     }))

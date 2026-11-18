@@ -41,6 +41,9 @@ next-env.d.ts
 /prisma/generated
 /prisma/*.db
 
+# local uploaded files (dev storage)
+/.uploads
+
 # editor
 .idea
 .vscode/*

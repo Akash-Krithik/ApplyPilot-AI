@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { storage, resumeObjectKey } from "@/lib/storage";
 import { extractResumeText, isSupportedMime } from "./resume.parser";
 import { analyzeResume } from "./resume.analyzer";
 
@@ -32,6 +33,19 @@ export async function ingestAndAnalyzeResume(params: {
       status: "PARSED",
     },
   });
+
+  // Persist the original file to object storage and record the reference.
+  try {
+    const key = resumeObjectKey(params.userId, resume.id, params.fileName);
+    const { ref } = await storage.put(key, params.buffer, params.mimeType);
+    await db.resume.update({ where: { id: resume.id }, data: { fileUrl: ref } });
+  } catch (err) {
+    // Non-fatal: we already have the extracted text; log and continue.
+    logger.warn("Failed to store resume file", {
+      resumeId: resume.id,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 
   try {
     await db.resume.update({
