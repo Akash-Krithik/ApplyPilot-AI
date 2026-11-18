@@ -1,0 +1,320 @@
+// ApplyPilot AI — data model
+// Docs: prisma.io/docs. Run `npm run db:migrate` after editing.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Auth & users
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  image         String?
+  emailVerified DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  accounts      Account[]
+  sessions      Session[]
+  resumes       Resume[]
+  subscription  Subscription?
+  jobTargets    JobTarget[]
+  applications  Application[]
+  autoApplyPref AutoApplyPreference?
+
+  @@map("users")
+}
+
+// Auth.js adapter tables (Account/Session/VerificationToken)
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Resumes & AI analysis
+// ─────────────────────────────────────────────────────────────
+
+model Resume {
+  id        String       @id @default(cuid())
+  userId    String
+  title     String       @default("My Resume")
+  // Original uploaded file (stored in object storage; we keep a pointer + extracted text)
+  fileName  String?
+  fileUrl   String?
+  mimeType  String?
+  rawText   String       @db.Text
+  status    ResumeStatus @default(UPLOADED)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analyses  ResumeAnalysis[]
+  tailored  TailoredResume[]
+  skills    ResumeSkill[]
+
+  @@index([userId])
+  @@map("resumes")
+}
+
+enum ResumeStatus {
+  UPLOADED
+  PARSING
+  PARSED
+  ANALYZING
+  ANALYZED
+  FAILED
+}
+
+// A single AI pass over a resume (extracts skills, seniority, gaps, suggested roles).
+model ResumeAnalysis {
+  id       String @id @default(cuid())
+  resumeId String
+
+  // Structured output from Claude (see resume.analyzer.ts). Stored as JSON so the
+  // schema can evolve without a migration; typed at the app layer with Zod.
+  summary        String   @db.Text
+  seniority      String? // e.g. "junior" | "mid" | "senior"
+  yearsExp       Float?
+  extractedRoles String[] // suggested target roles
+  strengths      String[]
+  gaps           String[]
+  rawJson        Json
+
+  modelUsed String
+  createdAt DateTime @default(now())
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_analyses")
+}
+
+// Normalized skills extracted from a resume (for fast matching queries).
+model ResumeSkill {
+  id       String @id @default(cuid())
+  resumeId String
+  skill    String // normalized lowercase, e.g. "typescript"
+  category String? // e.g. "language" | "framework" | "tool" | "soft"
+  evidence String? @db.Text // where in the resume this was inferred from
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@unique([resumeId, skill])
+  @@index([skill])
+  @@map("resume_skills")
+}
+
+// A role-tailored variant of a resume produced by the AI.
+model TailoredResume {
+  id          String  @id @default(cuid())
+  resumeId    String
+  jobTargetId String?
+  targetRole  String
+  content     String  @db.Text // tailored resume (markdown)
+  matchScore  Float // % skill match against the target role at tailoring time
+  modelUsed   String
+
+  createdAt DateTime @default(now())
+
+  resume    Resume     @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  jobTarget JobTarget? @relation(fields: [jobTargetId], references: [id], onDelete: SetNull)
+
+  @@index([resumeId])
+  @@map("tailored_resumes")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Jobs, matching & applications
+// ─────────────────────────────────────────────────────────────
+
+// A role the user wants to target (either free-text or from a scraped/importer feed).
+model JobTarget {
+  id           String  @id @default(cuid())
+  userId       String
+  title        String
+  company      String?
+  location     String?
+  description  String? @db.Text
+  requiredSkills String[]
+  sourceUrl    String?
+  sourcePortal Portal?
+
+  createdAt DateTime @default(now())
+
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matches      SkillMatch[]
+  applications Application[]
+  tailored     TailoredResume[]
+
+  @@index([userId])
+  @@map("job_targets")
+}
+
+// Result of comparing a resume's skills against a job target's required skills.
+model SkillMatch {
+  id          String @id @default(cuid())
+  jobTargetId String
+  resumeId    String
+
+  matchedSkills String[]
+  missingSkills String[]
+  score         Float // 0–100, % of required skills present in the resume
+  meetsThreshold Boolean // score >= SKILL_MATCH_THRESHOLD (default 40)
+
+  createdAt DateTime @default(now())
+
+  jobTarget JobTarget @relation(fields: [jobTargetId], references: [id], onDelete: Cascade)
+
+  @@unique([jobTargetId, resumeId])
+  @@index([jobTargetId])
+  @@map("skill_matches")
+}
+
+model Application {
+  id          String            @id @default(cuid())
+  userId      String
+  jobTargetId String
+  portal      Portal
+  status      ApplicationStatus @default(QUEUED)
+  mode        ApplyMode         @default(ASSISTED)
+
+  // Auto-apply audit trail — critical for compliance & debugging.
+  externalRef  String? // portal-side application id, if returned
+  submittedAt  DateTime?
+  failureReason String?  @db.Text
+  attempts     Int       @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobTarget JobTarget @relation(fields: [jobTargetId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("applications")
+}
+
+enum ApplicationStatus {
+  QUEUED
+  IN_PROGRESS
+  AWAITING_USER // assisted mode: needs a human to confirm/submit
+  SUBMITTED
+  FAILED
+  SKIPPED // e.g. did not meet the 40% skill-match gate
+}
+
+enum ApplyMode {
+  ASSISTED // user stays in the loop (compliant default)
+  AUTO // fully automated (only for portals with official API/partner access)
+}
+
+enum Portal {
+  NAUKRI
+  LINKEDIN
+  INDEED
+  INTERNAL // ApplyPilot's own board
+  OTHER
+}
+
+// Per-user auto-apply configuration (only usable with an active subscription).
+model AutoApplyPreference {
+  id       String @id @default(cuid())
+  userId   String @unique
+
+  enabled          Boolean  @default(false)
+  minMatchScore    Int      @default(40) // never apply below this
+  dailyLimit       Int      @default(10)
+  allowedPortals   Portal[]
+  targetRoles      String[]
+  targetLocations  String[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("auto_apply_preferences")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Billing
+// ─────────────────────────────────────────────────────────────
+
+model Subscription {
+  id     String @id @default(cuid())
+  userId String @unique
+
+  plan               Plan               @default(FREE)
+  status             SubscriptionStatus @default(ACTIVE)
+  stripeCustomerId   String?            @unique
+  stripeSubscriptionId String?          @unique
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean            @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+enum Plan {
+  FREE
+  PRO // unlocks auto-apply
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  INCOMPLETE
+}
