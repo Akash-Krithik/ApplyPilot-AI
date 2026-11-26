@@ -19,7 +19,7 @@ assisted auto-apply.
 ## Tech stack
 
 Next.js 15 · TypeScript · Tailwind v4 · PostgreSQL/Prisma · Claude
-(`claude-opus-4-8`) · Stripe · BullMQ/Redis · Zod · Vitest.
+(Haiku / Sonnet tiers, metered) · Stripe · BullMQ/Redis · Zod · Vitest.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full design and
 [`docs/ROADMAP.md`](docs/ROADMAP.md) for milestones.

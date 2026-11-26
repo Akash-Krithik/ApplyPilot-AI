@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function Home() {
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-8 px-6 py-16">
@@ -32,6 +34,27 @@ export default function Home() {
           supported portals.
         </li>
       </ol>
+
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href="/dashboard/resumes"
+          className="rounded-lg bg-[var(--foreground)] px-5 py-2.5 text-sm font-semibold text-[var(--background)] hover:opacity-90"
+        >
+          Upload your resume
+        </Link>
+        <Link
+          href="/register"
+          className="rounded-lg border border-current/30 px-5 py-2.5 text-sm font-semibold hover:bg-current/10"
+        >
+          Create account
+        </Link>
+        <Link
+          href="/login"
+          className="rounded-lg px-5 py-2.5 text-sm font-semibold opacity-80 hover:opacity-100"
+        >
+          Sign in
+        </Link>
+      </div>
 
       <p className="text-xs opacity-50">
         This is the initial architecture scaffold. See{" "}

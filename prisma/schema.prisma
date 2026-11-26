@@ -34,6 +34,9 @@ model User {
   jobTargets    JobTarget[]
   applications  Application[]
   autoApplyPref AutoApplyPreference?
+  aiAttempts    AiAttempt[]
+  dailyBudgets  DailyBudget[]
+  workflowSteps WorkflowStep[]
 
   @@map("users")
 }
@@ -83,23 +86,23 @@ model VerificationToken {
 // ─────────────────────────────────────────────────────────────
 
 model Resume {
-  id        String       @id @default(cuid())
-  userId    String
-  title     String       @default("My Resume")
+  id       String       @id @default(cuid())
+  userId   String
+  title    String       @default("My Resume")
   // Original uploaded file (stored in object storage; we keep a pointer + extracted text)
-  fileName  String?
-  fileUrl   String?
-  mimeType  String?
-  rawText   String       @db.Text
-  status    ResumeStatus @default(UPLOADED)
+  fileName String?
+  fileUrl  String?
+  mimeType String?
+  rawText  String       @db.Text
+  status   ResumeStatus @default(UPLOADED)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  analyses  ResumeAnalysis[]
-  tailored  TailoredResume[]
-  skills    ResumeSkill[]
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analyses ResumeAnalysis[]
+  tailored TailoredResume[]
+  skills   ResumeSkill[]
 
   @@index([userId])
   @@map("resumes")
@@ -140,7 +143,7 @@ model ResumeAnalysis {
 
 // Normalized skills extracted from a resume (for fast matching queries).
 model ResumeSkill {
-  id       String @id @default(cuid())
+  id       String  @id @default(cuid())
   resumeId String
   skill    String // normalized lowercase, e.g. "typescript"
   category String? // e.g. "language" | "framework" | "tool" | "soft"
@@ -178,15 +181,15 @@ model TailoredResume {
 
 // A role the user wants to target (either free-text or from a scraped/importer feed).
 model JobTarget {
-  id           String  @id @default(cuid())
-  userId       String
-  title        String
-  company      String?
-  location     String?
-  description  String? @db.Text
+  id             String   @id @default(cuid())
+  userId         String
+  title          String
+  company        String?
+  location       String?
+  description    String?  @db.Text
   requiredSkills String[]
-  sourceUrl    String?
-  sourcePortal Portal?
+  sourceUrl      String?
+  sourcePortal   Portal?
 
   createdAt DateTime @default(now())
 
@@ -205,9 +208,9 @@ model SkillMatch {
   jobTargetId String
   resumeId    String
 
-  matchedSkills String[]
-  missingSkills String[]
-  score         Float // 0–100, % of required skills present in the resume
+  matchedSkills  String[]
+  missingSkills  String[]
+  score          Float // 0–100, % of required skills present in the resume
   meetsThreshold Boolean // score >= SKILL_MATCH_THRESHOLD (default 40)
 
   createdAt DateTime @default(now())
@@ -228,10 +231,10 @@ model Application {
   mode        ApplyMode         @default(ASSISTED)
 
   // Auto-apply audit trail — critical for compliance & debugging.
-  externalRef  String? // portal-side application id, if returned
-  submittedAt  DateTime?
-  failureReason String?  @db.Text
-  attempts     Int       @default(0)
+  externalRef   String? // portal-side application id, if returned
+  submittedAt   DateTime?
+  failureReason String?   @db.Text
+  attempts      Int       @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -268,15 +271,15 @@ enum Portal {
 
 // Per-user auto-apply configuration (only usable with an active subscription).
 model AutoApplyPreference {
-  id       String @id @default(cuid())
-  userId   String @unique
+  id     String @id @default(cuid())
+  userId String @unique
 
-  enabled          Boolean  @default(false)
-  minMatchScore    Int      @default(40) // never apply below this
-  dailyLimit       Int      @default(10)
-  allowedPortals   Portal[]
-  targetRoles      String[]
-  targetLocations  String[]
+  enabled         Boolean  @default(false)
+  minMatchScore   Int      @default(40) // never apply below this
+  dailyLimit      Int      @default(10)
+  allowedPortals  Portal[]
+  targetRoles     String[]
+  targetLocations String[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -294,12 +297,12 @@ model Subscription {
   id     String @id @default(cuid())
   userId String @unique
 
-  plan               Plan               @default(FREE)
-  status             SubscriptionStatus @default(ACTIVE)
-  stripeCustomerId   String?            @unique
-  stripeSubscriptionId String?          @unique
-  currentPeriodEnd   DateTime?
-  cancelAtPeriodEnd  Boolean            @default(false)
+  plan                 Plan               @default(FREE)
+  status               SubscriptionStatus @default(ACTIVE)
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean            @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -319,4 +322,100 @@ enum SubscriptionStatus {
   PAST_DUE
   CANCELED
   INCOMPLETE
+}
+
+// ─────────────────────────────────────────────────────────────
+// AI metering, budgets & replayable workflow steps (see docs/AGENTIC_PLAN.md)
+// Money is stored as integer micro-dollars (1 USD = 1_000_000).
+// ─────────────────────────────────────────────────────────────
+
+// One row per model call. Created BEFORE dispatch (status RESERVED) so a worker
+// crash at any point leaves an auditable record.
+model AiAttempt {
+  id      String  @id @default(cuid())
+  userId  String
+  stepId  String? // WorkflowStep this call belongs to, if any
+  purpose String // e.g. "resume.analyze"
+  model   String
+  effort  String?
+
+  status AiAttemptStatus @default(RESERVED)
+
+  reservedMicros Int // worst-case cost held against the daily budget
+  costMicros     Int? // actual cost once usage is known
+
+  inputTokens       Int?
+  outputTokens      Int?
+  cacheReadTokens   Int?
+  cacheWriteTokens  Int?
+  stopReason        String?
+  providerMessageId String?
+  priceVersion      String
+  error             String? @db.Text
+
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  step WorkflowStep? @relation(fields: [stepId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("ai_attempts")
+}
+
+enum AiAttemptStatus {
+  RESERVED // budget held, request about to be / being sent
+  SUCCEEDED // valid output, billed
+  INCOMPLETE // billed but unusable: refusal or max_tokens
+  INVALID_OUTPUT // billed but failed schema validation
+  FAILED // provider rejected the request (not billed)
+  UNKNOWN // connection lost after send; spend uncertain, reservation kept
+}
+
+// Per-user, per-UTC-day spend. Reservations are taken atomically before each
+// call, so concurrent workers cannot overspend the cap.
+model DailyBudget {
+  id             String @id @default(cuid())
+  userId         String
+  day            String // UTC date, "YYYY-MM-DD"
+  capMicros      Int
+  spentMicros    Int    @default(0)
+  reservedMicros Int    @default(0)
+
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+  @@map("daily_budgets")
+}
+
+// A checkpoint in a workflow. A SUCCEEDED step with the same input hash is
+// replayed from `output` without another model call.
+model WorkflowStep {
+  id         String             @id @default(cuid())
+  userId     String
+  stepKey    String // logical key, e.g. "resume.analyze:<text sha256>"
+  inputHash  String // hash of everything that affects the output (prompt version, model, input)
+  status     WorkflowStepStatus @default(RUNNING)
+  output     Json?
+  error      String?            @db.Text
+  attempts   Int                @default(1)
+  leaseUntil DateTime? // RUNNING steps past their lease may be reclaimed
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  aiAttempts AiAttempt[]
+
+  @@unique([userId, stepKey])
+  @@map("workflow_steps")
+}
+
+enum WorkflowStepStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
 }

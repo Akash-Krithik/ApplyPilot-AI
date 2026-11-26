@@ -2,6 +2,10 @@
 
 Milestones are ordered by dependency. Each builds on the v0.1 scaffold.
 
+> **How M3–M5 are built** is defined in [`AGENTIC_PLAN.md`](AGENTIC_PLAN.md):
+> a checkpointed workflow with tiered models (Haiku/Sonnet), code-enforced
+> 40% gate and approval, and no Opus in the daily path.
+
 ## ✅ M0 — Architecture & scaffold (done)
 
 - Project structure, tooling (ESLint, Prettier, Vitest), strict TypeScript.

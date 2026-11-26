@@ -2,7 +2,9 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { storage, resumeObjectKey } from "@/lib/storage";
 import { extractResumeText, isSupportedMime } from "./resume.parser";
-import { analyzeResume } from "./resume.analyzer";
+import { runStep, sha256 } from "@/lib/workflow";
+import { analyzeResume, analyzerModelId, ANALYZER_VERSION } from "./resume.analyzer";
+import { resumeAnalysisSchema } from "./resume.types";
 
 /**
  * Orchestrates the resume pipeline: persist upload -> parse -> analyze ->
@@ -53,7 +55,21 @@ export async function ingestAndAnalyzeResume(params: {
       data: { status: "ANALYZING" },
     });
 
-    const { result, modelUsed } = await analyzeResume(rawText);
+    // Checkpointed: the same resume text analyzed with the same model + prompt
+    // version is replayed from the stored step instead of billing the AI again.
+    const textHash = sha256(rawText);
+    const { output, replayed } = await runStep(
+      {
+        userId: params.userId,
+        stepKey: `resume.analyze:${textHash}`,
+        inputHash: sha256(`${ANALYZER_VERSION}|${analyzerModelId()}|${textHash}`),
+      },
+      (stepId) => analyzeResume(rawText, { userId: params.userId, stepId }),
+    );
+    // Re-validate replayed JSON in case it was stored by an older schema.
+    const result = resumeAnalysisSchema.parse(output.result);
+    const { modelUsed } = output;
+    if (replayed) logger.info("Resume analysis replayed from checkpoint", { resumeId: resume.id });
 
     // Persist analysis + normalized skills in one transaction.
     await db.$transaction([

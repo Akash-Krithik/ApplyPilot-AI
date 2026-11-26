@@ -9,10 +9,18 @@
 /** Product default: a candidate must cover at least 40% of a role's skills. */
 export const DEFAULT_SKILL_MATCH_THRESHOLD = 40;
 
+/**
+ * Bump when gate semantics change so stored results can be told apart.
+ * v2: integer gate (no rounding before comparison) + de-duplicated skills.
+ */
+export const MATCH_RULE_VERSION = 2;
+
 export interface MatchResult {
-  score: number; // 0–100
+  score: number; // 0–100, rounded — for DISPLAY only, never for gating
   matchedSkills: string[];
   missingSkills: string[];
+  matchedCount: number;
+  requiredCount: number;
   meetsThreshold: boolean;
 }
 
@@ -26,31 +34,54 @@ export function normalizeSkill(skill: string): string {
 }
 
 /**
+ * The gate itself, in integer arithmetic so there is no rounding at the
+ * boundary: 19/48 (39.58%) fails, 2/5 (exactly 40%) passes.
+ */
+export function meetsSkillThreshold(
+  matched: number,
+  required: number,
+  threshold: number = DEFAULT_SKILL_MATCH_THRESHOLD,
+): boolean {
+  if (required <= 0) return false;
+  return 100 * matched >= threshold * required;
+}
+
+/**
  * Compare a resume's skills against a role's required skills and score the fit.
+ *
+ * Required skills are de-duplicated by normalized form ("Node.js" and "nodejs"
+ * count once) and blank entries are ignored, so a sloppy job posting can't
+ * inflate or deflate the denominator.
  */
 export function scoreMatch(
   resumeSkills: string[],
   requiredSkills: string[],
   threshold: number = DEFAULT_SKILL_MATCH_THRESHOLD,
 ): MatchResult {
-  if (requiredSkills.length === 0) {
-    return { score: 0, matchedSkills: [], missingSkills: [], meetsThreshold: false };
-  }
+  const have = new Set(resumeSkills.map(normalizeSkill).filter(Boolean));
 
-  const have = new Set(resumeSkills.map(normalizeSkill));
+  const seen = new Set<string>();
   const matched: string[] = [];
   const missing: string[] = [];
 
   for (const req of requiredSkills) {
-    if (have.has(normalizeSkill(req))) matched.push(req);
+    const key = normalizeSkill(req);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    if (have.has(key)) matched.push(req);
     else missing.push(req);
   }
 
-  const score = Math.round((matched.length / requiredSkills.length) * 100);
+  const requiredCount = seen.size;
+  const matchedCount = matched.length;
+  const score = requiredCount === 0 ? 0 : Math.round((matchedCount / requiredCount) * 100);
+
   return {
     score,
     matchedSkills: matched,
     missingSkills: missing,
-    meetsThreshold: score >= threshold,
+    matchedCount,
+    requiredCount,
+    meetsThreshold: meetsSkillThreshold(matchedCount, requiredCount, threshold),
   };
 }

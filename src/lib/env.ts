@@ -19,10 +19,17 @@ const envSchema = z.object({
   AUTH_GOOGLE_SECRET: z.string().optional(),
 
   ANTHROPIC_API_KEY: z.string().startsWith("sk-ant-", "Expected an Anthropic API key"),
-  ANTHROPIC_MODEL: z.string().default("claude-opus-4-8"),
+  // Model per tier (see src/lib/ai/pricing.ts). Cheap models do the bulk work;
+  // the "deep" tier is kept out of the daily path.
+  AI_MODEL_FAST: z.string().default("claude-haiku-5-5"),
+  AI_MODEL_WRITER: z.string().default("claude-sonnet-5-5"),
+  AI_MODEL_DEEP: z.string().default("claude-opus-5-5"),
   // "live" calls Claude; "mock" returns a deterministic sample analysis so the
   // pipeline/UI can be tested without API charges.
   AI_MODE: z.enum(["live", "mock"]).default("live"),
+  // Hard daily AI spend cap per user, in USD, by plan.
+  AI_DAILY_BUDGET_USD_FREE: z.coerce.number().min(0).default(0.1),
+  AI_DAILY_BUDGET_USD_PRO: z.coerce.number().min(0).default(1),
 
   // Object storage for uploaded resume files (local disk in dev).
   STORAGE_DIR: z.string().default(".uploads"),
