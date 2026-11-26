@@ -47,6 +47,19 @@ export default async function DashboardPage() {
           {resumeCount === 0 ? "Upload a resume" : "Manage resumes"}
         </Link>
       </section>
+
+      <section className="rounded-lg border border-current/10 p-6">
+        <h2 className="text-lg font-medium">Check a job</h2>
+        <p className="mt-1 text-sm opacity-70">
+          Paste a job posting to see your skill match and whether you pass the 40% bar.
+        </p>
+        <Link
+          href="/dashboard/jobs"
+          className="mt-4 inline-block rounded-md border border-current/30 px-4 py-2 text-sm font-medium hover:bg-current/10"
+        >
+          Go to jobs
+        </Link>
+      </section>
     </div>
   );
 }

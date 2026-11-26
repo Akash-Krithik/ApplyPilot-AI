@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { computeAndStoreMatch } from "@/modules/matching/matching.service";
+import { meetsSkillThreshold } from "@/modules/matching/matching.logic";
 import {
   AUTOAPPLY_QUEUE,
   redisConnection,
@@ -63,12 +64,17 @@ async function processJob(data: AutoApplyJobData): Promise<void> {
   // 2. Enforce the 40% skill-match gate (using the user's configured minimum).
   const match = await computeAndStoreMatch(resumeId, jobTargetId);
   const minScore = Math.max(pref.minMatchScore, env.SKILL_MATCH_THRESHOLD);
-  if (match.score < minScore) {
+  // Exact integer gate (no rounding), and never pass a job flagged for review.
+  const passes =
+    !match.needsReview && meetsSkillThreshold(match.matchedCount, match.requiredCount, minScore);
+  if (!passes) {
     await db.application.update({
       where: { id: application.id },
       data: {
         status: "SKIPPED",
-        failureReason: `Match ${match.score}% below threshold ${minScore}%`,
+        failureReason: match.needsReview
+          ? "Job requirements need review before applying"
+          : `Match ${match.matchedCount}/${match.requiredCount} (${match.score}%) below threshold ${minScore}%`,
       },
     });
     return;

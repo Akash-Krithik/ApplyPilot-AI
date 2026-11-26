@@ -64,7 +64,17 @@ shipped with it.
 - Done when: baseline cost/quality captured; killing the worker mid-step leaves an
   auditable state; replays don't re-bill.
 
-### Phase 1 — Evidence + correct eligibility
+### Phase 1 — Evidence + correct eligibility 🟡 (requirements + gate done; resume evidence spans pending)
+Done: `src/modules/jobs/` (extraction on fast tier/low effort, grounding check that
+drops requirements not present in the posting, checkpointed per posting text,
+mock extractor), requirement groups + aliases in `matching.logic.ts`
+(`MATCH_RULE_VERSION` 3), `needsReview` never eligible, SkillMatch stores
+matched/required counts, worker gate uses the exact integer rule.
+UI: `/dashboard/jobs` (paste posting, list with live match) and
+`/dashboard/jobs/[id]` (have / missing / nice-to-have, "N more to qualify").
+Pending: `ResumeEvidence` with source spans and user-confirmed answers (feeds
+the one-question recovery feature).
+
 - `src/modules/resume/evidence.ts` → `ResumeEvidence` (source span, resume revision,
   confirmation source: extracted | user-answered).
 - `src/modules/jobs/requirements.ts`, `aliases.ts` → `PostingAnalysis`

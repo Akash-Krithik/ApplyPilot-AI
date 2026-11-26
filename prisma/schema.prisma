@@ -187,9 +187,19 @@ model JobTarget {
   company        String?
   location       String?
   description    String?  @db.Text
-  requiredSkills String[]
+  requiredSkills String[] // group labels (flat form, kept for older callers)
   sourceUrl      String?
   sourcePortal   Portal?
+
+  // Structured requirements extracted from `description` (see modules/jobs).
+  // JSON array of { label, anyOf: string[], quote } — one entry per required
+  // skill group, e.g. "Java or Kotlin" counts once.
+  requiredGroups   Json?
+  preferredSkills  String[] @default([]) // nice-to-haves: ranking only, never gating
+  descriptionHash  String? // sha256 of description; same text reuses extraction
+  extractorVersion Int?
+  // True when requirements couldn't be extracted reliably; never auto-eligible.
+  needsReview      Boolean  @default(false)
 
   createdAt DateTime @default(now())
 
@@ -211,7 +221,10 @@ model SkillMatch {
   matchedSkills  String[]
   missingSkills  String[]
   score          Float // 0–100, % of required skills present in the resume
-  meetsThreshold Boolean // score >= SKILL_MATCH_THRESHOLD (default 40)
+  meetsThreshold Boolean // 100*matchedCount >= threshold*requiredCount
+  matchedCount   Int      @default(0)
+  requiredCount  Int      @default(0)
+  ruleVersion    Int      @default(1) // MATCH_RULE_VERSION used to compute this row
 
   createdAt DateTime @default(now())
 

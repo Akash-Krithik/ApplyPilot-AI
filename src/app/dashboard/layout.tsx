@@ -26,6 +26,9 @@ export default async function DashboardLayout({
             <Link href="/dashboard/resumes" className="hover:opacity-100">
               Resumes
             </Link>
+            <Link href="/dashboard/jobs" className="hover:opacity-100">
+              Jobs
+            </Link>
           </nav>
         </div>
         <div className="flex items-center gap-4 text-sm">
