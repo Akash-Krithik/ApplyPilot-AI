@@ -1,64 +1,69 @@
 import Link from "next/link";
 
-export default function Home() {
+const STEPS = [
+  ["Upload your resume", "AI reads it and lists your skills, level, strengths and gaps."],
+  ["Follow companies", "ApplyPilot checks their official job boards for roles you want, every morning."],
+  ["See if you qualify", "Each job shows which required skills you have. You need at least 40% to go ahead."],
+  ["Get a tailored resume", "Your resume reworded for that job. Every change is fact-checked against your real experience."],
+  ["Apply in one click", "Open the company's official application page, or send an email from your own Gmail."],
+  ["Track replies", "Mark interviews and offers and see which channels work for you."],
+] as const;
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ deleted?: string }>;
+}) {
+  const { deleted } = await searchParams;
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-8 px-6 py-16">
+    <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-10 px-6 py-16">
+      {deleted && (
+        <p className="rounded-md bg-current/5 px-4 py-3 text-sm">
+          Your account and all its data have been deleted.
+        </p>
+      )}
+
       <div className="space-y-4">
-        <span className="inline-block rounded-full border border-current/20 px-3 py-1 text-xs font-medium tracking-wide uppercase opacity-70">
-          Scaffold · v0.1
-        </span>
-        <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
-          ApplyPilot&nbsp;AI
-        </h1>
+        <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">ApplyPilot&nbsp;AI</h1>
         <p className="max-w-xl text-lg opacity-80">
-          Upload your resume, get an AI role-fit analysis, see exactly which
-          skills you match (and miss), and generate a tailored resume for any
-          role. Go Pro to unlock assisted auto-apply.
+          Your job search co-pilot. It finds jobs that fit your resume, tells you honestly whether you
+          qualify, tailors your resume for each one, and gets you to the application in one click.
         </p>
       </div>
 
-      <ol className="space-y-3 text-sm opacity-90">
-        <li>
-          <strong>1. Analyze</strong> — parse your resume and extract skills,
-          seniority, strengths, and gaps.
-        </li>
-        <li>
-          <strong>2. Match</strong> — score your fit against a role; we gate at
-          a 40% skill match.
-        </li>
-        <li>
-          <strong>3. Tailor</strong> — generate a role-specific resume variant.
-        </li>
-        <li>
-          <strong>4. Apply</strong> — Pro users get assisted auto-apply across
-          supported portals.
-        </li>
+      <ol className="grid gap-4 sm:grid-cols-2">
+        {STEPS.map(([title, text], i) => (
+          <li key={title} className="flex gap-3">
+            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 text-xs font-semibold">
+              {i + 1}
+            </span>
+            <div>
+              <p className="text-sm font-semibold">{title}</p>
+              <p className="text-sm opacity-70">{text}</p>
+            </div>
+          </li>
+        ))}
       </ol>
 
       <div className="flex flex-wrap gap-3">
         <Link
-          href="/dashboard/resumes"
+          href="/register"
           className="rounded-lg bg-[var(--foreground)] px-5 py-2.5 text-sm font-semibold text-[var(--background)] hover:opacity-90"
         >
-          Upload your resume
-        </Link>
-        <Link
-          href="/register"
-          className="rounded-lg border border-current/30 px-5 py-2.5 text-sm font-semibold hover:bg-current/10"
-        >
-          Create account
+          Get started free
         </Link>
         <Link
           href="/login"
-          className="rounded-lg px-5 py-2.5 text-sm font-semibold opacity-80 hover:opacity-100"
+          className="rounded-lg border border-current/30 px-5 py-2.5 text-sm font-semibold hover:bg-current/10"
         >
           Sign in
         </Link>
       </div>
 
       <p className="text-xs opacity-50">
-        This is the initial architecture scaffold. See{" "}
-        <code>docs/ARCHITECTURE.md</code> and <code>docs/ROADMAP.md</code>.
+        ApplyPilot never applies on your behalf with bots. You stay in control of every application,
+        and your accounts on job sites stay safe.
       </p>
     </main>
   );

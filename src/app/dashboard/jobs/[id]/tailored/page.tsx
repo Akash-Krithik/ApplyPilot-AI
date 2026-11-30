@@ -23,8 +23,14 @@ export default async function TailoredResumePage({ params }: { params: Promise<{
         <Link href={`/dashboard/jobs/${id}`} className="text-sm underline opacity-70 hover:opacity-100">
           ← Back to job
         </Link>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <CopyButton text={t.content} />
+          <a
+            href={`/api/tailored/${id}/docx`}
+            className="rounded-md border border-current/20 px-3 py-1.5 text-sm hover:bg-current/10"
+          >
+            Download Word (.docx)
+          </a>
           <PrintButton />
         </div>
       </div>
