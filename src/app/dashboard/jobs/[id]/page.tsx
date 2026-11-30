@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { evaluateJob } from "@/modules/jobs/jobs.groups";
 import { MatchPill } from "../match-pill";
 import { DeleteJobButton } from "../delete-job-button";
+import { ApplyPanel } from "./apply-panel";
 
 export default async function JobDetailPage({
   params,
@@ -18,12 +19,16 @@ export default async function JobDetailPage({
   const session = await auth();
   const userId = session!.user.id;
 
-  const [job, resumes] = await Promise.all([
+  const [job, resumes, application] = await Promise.all([
     db.jobTarget.findFirst({ where: { id, userId } }), // ownership scoping
     db.resume.findMany({
       where: { userId, status: "ANALYZED" },
       orderBy: { createdAt: "desc" },
       select: { id: true, fileName: true, title: true, createdAt: true, skills: { select: { skill: true } } },
+    }),
+    db.application.findFirst({
+      where: { userId, jobTargetId: id, status: "SUBMITTED" },
+      select: { submittedAt: true },
     }),
   ]);
   if (!job) notFound();
@@ -130,6 +135,13 @@ export default async function JobDetailPage({
           )}
         </section>
       )}
+
+      <ApplyPanel
+        jobId={job.id}
+        applyUrl={job.applyUrl}
+        eligible={ev.meetsThreshold}
+        appliedAt={application?.submittedAt?.toISOString() ?? null}
+      />
 
       {job.description && (
         <details className="rounded-lg border border-current/10 p-4 text-sm">

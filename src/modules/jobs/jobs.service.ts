@@ -1,3 +1,4 @@
+import type { JobOrigin } from "@prisma/client";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { runStep, sha256 } from "@/lib/workflow";
@@ -5,19 +6,42 @@ import { ALIAS_VERSION } from "@/modules/matching/aliases";
 import { computeAndStoreMatch } from "@/modules/matching/matching.service";
 import { extractRequirements, extractorModelId, EXTRACTOR_VERSION } from "./requirements";
 import { postingAnalysisSchema } from "./jobs.types";
+import { findApplyEmail } from "./discovery/filter";
+import type { JobEvaluation } from "./jobs.groups";
 
 /**
- * Job targets: paste a posting -> extract requirements (cheap model, once per
+ * Job targets: posting text -> extract requirements (cheap model, once per
  * unique text) -> store -> score against the user's latest analyzed resume.
  */
 export async function createJobFromDescription(
   userId: string,
   input: { description: string; title?: string; company?: string },
 ): Promise<string> {
+  const { id } = await createJobRecord(userId, { ...input, origin: "MANUAL" });
+  return id;
+}
+
+export interface JobRecordInput {
+  description: string;
+  title?: string;
+  company?: string;
+  location?: string;
+  origin: JobOrigin;
+  sourceId?: string;
+  externalId?: string;
+  applyUrl?: string;
+  postedAt?: Date | null;
+}
+
+/** Shared by manual paste and automatic discovery. */
+export async function createJobRecord(
+  userId: string,
+  input: JobRecordInput,
+): Promise<{ id: string; evaluation: JobEvaluation | null }> {
   const description = input.description.trim();
   const hash = sha256(description);
 
-  // Checkpointed: pasting the same posting again reuses the extraction.
+  // Checkpointed: the same posting text reuses the extraction (no second AI bill).
   const { output, replayed } = await runStep(
     {
       userId,
@@ -35,7 +59,7 @@ export async function createJobFromDescription(
       userId,
       title: input.title?.trim() || analysis.title.trim() || "Untitled role",
       company: input.company?.trim() || analysis.company.trim() || null,
-      location: analysis.location.trim() || null,
+      location: input.location?.trim() || analysis.location.trim() || null,
       description,
       requiredSkills: groups.map((g) => g.label),
       requiredGroups: groups,
@@ -44,16 +68,22 @@ export async function createJobFromDescription(
       extractorVersion: EXTRACTOR_VERSION,
       // No reliable requirements -> never auto-eligible.
       needsReview: groups.length === 0,
+      origin: input.origin,
+      sourceId: input.sourceId,
+      externalId: input.externalId,
+      applyUrl: input.applyUrl || null,
+      applyEmail: findApplyEmail(description),
+      postedAt: input.postedAt ?? null,
     },
     select: { id: true },
   });
 
-  // Persist a match row for the worker's gate; the UI recomputes live.
+  // Persist a match row for the gate; the UI recomputes live.
   const resume = await latestAnalyzedResume(userId);
-  if (resume) await computeAndStoreMatch(resume.id, job.id);
+  const evaluation = resume ? await computeAndStoreMatch(resume.id, job.id) : null;
 
-  logger.info("Job target created", { jobId: job.id, groups: groups.length });
-  return job.id;
+  logger.info("Job target created", { jobId: job.id, groups: groups.length, origin: input.origin });
+  return { id: job.id, evaluation };
 }
 
 export async function deleteJob(userId: string, jobId: string) {
@@ -66,6 +96,13 @@ export function latestAnalyzedResume(userId: string) {
   return db.resume.findFirst({
     where: { userId, status: "ANALYZED" },
     orderBy: { createdAt: "desc" },
-    select: { id: true, fileName: true, title: true, skills: { select: { skill: true } } },
+    select: {
+      id: true,
+      fileName: true,
+      title: true,
+      fileUrl: true,
+      mimeType: true,
+      skills: { select: { skill: true } },
+    },
   });
 }
