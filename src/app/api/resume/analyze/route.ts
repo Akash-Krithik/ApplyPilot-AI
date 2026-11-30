@@ -3,6 +3,7 @@ import { ingestAndAnalyzeResume } from "@/modules/resume/resume.service";
 import { getUserId } from "@/modules/auth/session";
 import { logger } from "@/lib/logger";
 import { toUserError } from "@/lib/ai/errors";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs"; // pdf-parse/mammoth need the Node runtime
 export const maxDuration = 60;
@@ -18,6 +19,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    await rateLimit(`upload:${userId}`, 20, 60 * 60); // uploads per hour
     const form = await req.formData();
     const file = form.get("file");
 

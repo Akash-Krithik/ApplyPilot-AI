@@ -84,7 +84,7 @@ the one-question recovery feature).
 - Done when: exactly 40% passes, below fails; aliases and OR-groups count once;
   ambiguous or empty requirements go to review; resume/posting change invalidates matches.
 
-### Phase 2 — Rank, tailor, verify
+### Phase 2 — Rank, tailor, verify ✅ (src/modules/tailor: writer tier + deterministic checks + Haiku entailment; per-bullet restore)
 - `src/modules/jobs/rank.ts`, `src/modules/resume/tailor.ts`, `verify.ts`, `render.ts`.
 - `TailoredResume` gains immutable revision, input hashes, per-bullet patches, cited
   evidence IDs, verification verdict.
@@ -93,7 +93,7 @@ the one-question recovery feature).
 - Done when: every changed claim resolves to that user's evidence; refusals/truncation
   can never produce an approvable draft.
 
-### Phase 3 — Approve and assist
+### Phase 3 — Approve and assist ✅ (one-click official page, Gmail send with two-step approval, outcome tracking)
 - `src/app/dashboard/applications/[id]/review/page.tsx` → evidence-backed diff
   (original bullet / new wording / source passage, restore per bullet).
 - `src/app/api/applications/[id]/approve/route.ts` → approval bound to user, job,

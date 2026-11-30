@@ -3,18 +3,27 @@
 AI resume analysis, role-fit scoring, resume tailoring, and (compliant)
 assisted auto-apply.
 
-> **Status: v0.1 — architecture scaffold.** The foundation is in place
-> (data model, core services, module boundaries, API stubs). Features are built
-> out per [`docs/ROADMAP.md`](docs/ROADMAP.md).
+> **Status: v0.5 — working MVP.** Resume analysis, job matching, tailored resumes,
+> auto-find from official job boards, one-click and email applying, and application
+> tracking all work. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for what is left.
 
 ## What it does
 
-1. **Analyze** — parse a resume (PDF/DOCX) and extract skills, seniority,
-   strengths, and gaps using Claude.
-2. **Match** — score fit against a role; gated at a **40% skill match**.
-3. **Tailor** — generate a role-specific resume variant.
-4. **Apply** — Pro subscribers unlock **assisted auto-apply** across supported
-   portals.
+1. **Analyze** — parse a resume (PDF/DOCX/TXT) and extract skills, seniority,
+   strengths and gaps (cheap "fast" model tier).
+2. **Find** — follow companies on Greenhouse / Lever / Ashby (official, free,
+   public listing APIs); new matching jobs are found on demand or every morning.
+   Any other posting (LinkedIn, Naukri, Indeed…) can be pasted in.
+3. **Match** — exact **40% skill-match gate** with requirement groups
+   ("Java or Kotlin" counts once) and aliases; "I have this" lets users confirm
+   a missing skill with a short description.
+4. **Tailor** — rewrite resume bullets for one job; every change is fact-checked
+   (no new numbers, skills or bigger titles) and can be restored; print to PDF.
+5. **Apply** — open the official application page in one click, or send an
+   approved email from the user's own Gmail; track outcomes (interview, offer…).
+
+ApplyPilot never submits applications by bot: LinkedIn, Naukri and Indeed offer
+no free official apply API, and automating them breaks their terms.
 
 ## Tech stack
 
@@ -50,13 +59,13 @@ npm run dev            # web app at http://localhost:3000
 npm run worker:autoapply   # (separate terminal) auto-apply worker
 ```
 
-### Installing Node.js (Windows)
+### Local tips
 
-This machine doesn't have Node yet. Install it, then reopen the terminal:
-
-```powershell
-winget install OpenJS.NodeJS.LTS
-```
+- Postgres runs on host port **5433** (see docker-compose.yml) to avoid
+  clashing with a locally installed Postgres.
+- Set `AI_MODE="mock"` in `.env` to use the whole app without an Anthropic key.
+- Gmail "apply by email" needs a free Google OAuth client; the in-app settings
+  page (Jobs → Auto-find settings) has step-by-step instructions.
 
 ## Scripts
 
@@ -70,6 +79,7 @@ winget install OpenJS.NodeJS.LTS
 | `npm run db:migrate`        | Prisma dev migration                 |
 | `npm run db:studio`         | Prisma Studio                        |
 | `npm run worker:autoapply`  | Run the auto-apply queue worker      |
+| `npm run worker:discovery`  | Nightly auto-find scheduler          |
 
 ## ⚠️ A note on auto-apply & compliance
 
