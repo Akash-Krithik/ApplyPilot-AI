@@ -7,6 +7,11 @@ import { evaluateJob } from "@/modules/jobs/jobs.groups";
 import { MatchPill } from "../match-pill";
 import { DeleteJobButton } from "../delete-job-button";
 import { ApplyPanel } from "./apply-panel";
+import { TailorPanel } from "./tailor-panel";
+import { SkillLists } from "./skill-lists";
+import { patchSchema } from "@/modules/tailor/tailor.types";
+import { canonicalSkill } from "@/modules/matching/matching.logic";
+import { APPLIED_STATUSES } from "@/modules/applications/applications.service";
 import { EmailPanel } from "./email-panel";
 import { draftApplicationEmail } from "@/modules/gmail/email-apply.service";
 import { gmailClient } from "@/modules/gmail/gmail.service";
@@ -27,10 +32,16 @@ export default async function JobDetailPage({
     db.resume.findMany({
       where: { userId, status: "ANALYZED" },
       orderBy: { createdAt: "desc" },
-      select: { id: true, fileName: true, title: true, createdAt: true, skills: { select: { skill: true } } },
+      select: {
+        id: true,
+        fileName: true,
+        title: true,
+        createdAt: true,
+        skills: { select: { skill: true, source: true } },
+      },
     }),
     db.application.findFirst({
-      where: { userId, jobTargetId: id, status: "SUBMITTED" },
+      where: { userId, jobTargetId: id, status: { in: APPLIED_STATUSES } },
       select: { submittedAt: true },
     }),
   ]);
@@ -46,6 +57,20 @@ export default async function JobDetailPage({
   const resume = resumes.find((r) => r.id === resumeParam) ?? resumes[0];
   const ev = evaluateJob(job, resume?.skills.map((s) => s.skill) ?? [], env.SKILL_MATCH_THRESHOLD);
   const threshold = env.SKILL_MATCH_THRESHOLD;
+  const userConfirmed = new Set(
+    (resume?.skills ?? []).filter((s) => s.source === "user").map((s) => canonicalSkill(s.skill)),
+  );
+  const item = (g: { label: string; anyOf: string[] }) => ({
+    label: g.label,
+    firstAlt: g.anyOf[0] ?? g.label,
+    confirmedByUser: g.anyOf.some((a) => userConfirmed.has(canonicalSkill(a))),
+  });
+  const tailored = resume
+    ? await db.tailoredResume.findFirst({
+        where: { jobTargetId: job.id, resumeId: resume.id },
+        orderBy: { createdAt: "desc" },
+      })
+    : null;
 
   return (
     <div className="space-y-8">
@@ -121,10 +146,12 @@ export default async function JobDetailPage({
             />
           </div>
 
-          <div className="grid gap-6 sm:grid-cols-2">
-            <SkillList title="You have" tone="good" items={ev.matchedGroups.map((g) => g.label)} empty="None yet" />
-            <SkillList title="Missing" tone="bad" items={ev.missingGroups.map((g) => g.label)} empty="Nothing missing" />
-          </div>
+          <SkillLists
+            jobId={job.id}
+            matched={ev.matchedGroups.map(item)}
+            missing={ev.missingGroups.map(item)}
+            groupsNeededToPass={ev.groupsNeededToPass}
+          />
 
           {(ev.preferred.matched.length > 0 || ev.preferred.missing.length > 0) && (
             <div className="space-y-2 border-t border-current/10 pt-4">
@@ -144,6 +171,25 @@ export default async function JobDetailPage({
             </div>
           )}
         </section>
+      )}
+
+      {resume && (
+        <TailorPanel
+          jobId={job.id}
+          eligible={ev.meetsThreshold}
+          tailored={
+            tailored
+              ? {
+                  id: tailored.id,
+                  summary: tailored.summary ?? "",
+                  skills: tailored.skillsLine,
+                  patches: patchSchema.array().catch([]).parse(tailored.patches),
+                  modelUsed: tailored.modelUsed,
+                  updatedAt: tailored.createdAt.toISOString(),
+                }
+              : null
+          }
+        />
       )}
 
       <ApplyPanel
@@ -175,36 +221,3 @@ export default async function JobDetailPage({
   );
 }
 
-function SkillList({
-  title,
-  tone,
-  items,
-  empty,
-}: {
-  title: string;
-  tone: "good" | "bad";
-  items: string[];
-  empty: string;
-}) {
-  const mark = tone === "good" ? "✓" : "✗";
-  const color = tone === "good" ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400";
-  return (
-    <div className="space-y-2">
-      <h3 className="text-sm font-semibold opacity-60">
-        {title} ({items.length})
-      </h3>
-      {items.length === 0 ? (
-        <p className="text-sm opacity-50">{empty}</p>
-      ) : (
-        <ul className="space-y-1 text-sm">
-          {items.map((s) => (
-            <li key={s} className="flex gap-2">
-              <span className={color}>{mark}</span>
-              <span>{s}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}

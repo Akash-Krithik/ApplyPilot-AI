@@ -17,7 +17,7 @@ export default async function DashboardLayout({
 
   return (
     <div className="min-h-screen">
-      <header className="flex items-center justify-between border-b border-current/10 px-6 py-4">
+      <header className="flex items-center justify-between border-b border-current/10 px-6 py-4 print:hidden">
         <div className="flex items-center gap-6">
           <Link href="/dashboard" className="font-semibold">
             ApplyPilot&nbsp;AI

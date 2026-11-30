@@ -1,10 +1,13 @@
-import type { Portal } from "@prisma/client";
+import type { ApplicationStatus, Portal } from "@prisma/client";
 import { db } from "@/lib/db";
 
 /**
  * Application tracking for assisted applying: the user submits on the official
  * page (or approves an email), and we record it here.
  */
+
+/** Statuses that mean "the user has applied" (including later outcomes). */
+export const APPLIED_STATUSES: ApplicationStatus[] = ["SUBMITTED", "INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN"];
 
 const PORTAL_BY_PROVIDER: Record<string, Portal> = {
   GREENHOUSE: "GREENHOUSE",
@@ -42,5 +45,5 @@ export async function markApplied(
 
 /** Undo a mistaken "mark as applied". */
 export async function unmarkApplied(userId: string, jobTargetId: string) {
-  await db.application.deleteMany({ where: { userId, jobTargetId, status: "SUBMITTED" } });
+  await db.application.deleteMany({ where: { userId, jobTargetId, status: { in: APPLIED_STATUSES } } });
 }

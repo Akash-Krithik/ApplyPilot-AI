@@ -34,7 +34,7 @@ const envSchema = z.object({
   // pipeline/UI can be tested without API charges.
   AI_MODE: z.enum(["live", "mock"]).default("live"),
   // Hard daily AI spend cap per user, in USD, by plan.
-  AI_DAILY_BUDGET_USD_FREE: z.coerce.number().min(0).default(0.1),
+  AI_DAILY_BUDGET_USD_FREE: z.coerce.number().min(0).default(0.25),
   AI_DAILY_BUDGET_USD_PRO: z.coerce.number().min(0).default(1),
 
   // Object storage for uploaded resume files (local disk in dev).

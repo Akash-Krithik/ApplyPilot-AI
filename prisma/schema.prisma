@@ -150,6 +150,9 @@ model ResumeSkill {
   skill    String // normalized lowercase, e.g. "typescript"
   category String? // e.g. "language" | "framework" | "tool" | "soft"
   evidence String? @db.Text // where in the resume this was inferred from
+  // "extracted" = found by AI in the resume; "user" = confirmed by the user
+  // when asked (one-question recovery). User-confirmed skills count for matching.
+  source   String  @default("extracted")
 
   resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
 
@@ -160,13 +163,18 @@ model ResumeSkill {
 
 // A role-tailored variant of a resume produced by the AI.
 model TailoredResume {
-  id          String  @id @default(cuid())
-  resumeId    String
-  jobTargetId String?
-  targetRole  String
-  content     String  @db.Text // tailored resume (markdown)
-  matchScore  Float // % skill match against the target role at tailoring time
-  modelUsed   String
+  id               String   @id @default(cuid())
+  resumeId         String
+  jobTargetId      String?
+  targetRole       String
+  content          String   @db.Text // final tailored resume text (accepted changes applied)
+  summary          String?  @db.Text // tailored professional summary
+  skillsLine       String[] @default([]) // skills to highlight (all present in the resume)
+  // Per-bullet changes: [{ id, original, rewritten, requirement, status, reason, accepted }]
+  patches          Json?
+  generatorVersion Int?
+  matchScore       Float // % skill match against the target role at tailoring time
+  modelUsed        String
 
   createdAt DateTime @default(now())
 
@@ -262,6 +270,7 @@ model Application {
   submittedAt   DateTime?
   failureReason String?   @db.Text
   attempts      Int       @default(0)
+  outcomeAt     DateTime? // when the latest outcome (interview/offer/rejected) was recorded
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -281,6 +290,10 @@ enum ApplicationStatus {
   SUBMITTED
   FAILED
   SKIPPED // e.g. did not meet the 40% skill-match gate
+  INTERVIEW // outcome: invited to interview
+  OFFER // outcome: received an offer
+  REJECTED // outcome: rejected
+  WITHDRAWN // outcome: user withdrew
 }
 
 enum ApplyMode {

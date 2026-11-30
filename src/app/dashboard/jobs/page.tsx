@@ -6,6 +6,7 @@ import { evaluateJob } from "@/modules/jobs/jobs.groups";
 import { latestAnalyzedResume } from "@/modules/jobs/jobs.service";
 import { NewJobForm } from "./new-job-form";
 import { MatchPill } from "./match-pill";
+import { APPLIED_STATUSES } from "@/modules/applications/applications.service";
 
 export default async function JobsPage({
   searchParams,
@@ -22,7 +23,7 @@ export default async function JobsPage({
       orderBy: [{ postedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     }),
     latestAnalyzedResume(userId),
-    db.application.findMany({ where: { userId, status: "SUBMITTED" }, select: { jobTargetId: true } }),
+    db.application.findMany({ where: { userId, status: { in: APPLIED_STATUSES } }, select: { jobTargetId: true } }),
     db.jobSource.count({ where: { userId } }),
   ]);
   const skills = resume?.skills.map((s) => s.skill) ?? [];
