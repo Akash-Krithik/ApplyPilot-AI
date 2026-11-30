@@ -17,6 +17,12 @@ const envSchema = z.object({
   AUTH_SECRET: z.string().min(16, "AUTH_SECRET must be at least 16 chars"),
   AUTH_GOOGLE_ID: z.string().optional(),
   AUTH_GOOGLE_SECRET: z.string().optional(),
+  // Google OAuth client for "Apply by email" (gmail.send scope only).
+  // Optional: falls back to AUTH_GOOGLE_ID/SECRET when unset.
+  GMAIL_CLIENT_ID: z.string().optional(),
+  GMAIL_CLIENT_SECRET: z.string().optional(),
+  // Max application emails a user can send per day.
+  EMAIL_APPLY_DAILY_LIMIT: z.coerce.number().int().min(0).default(20),
 
   ANTHROPIC_API_KEY: z.string().startsWith("sk-ant-", "Expected an Anthropic API key"),
   // Model per tier (see src/lib/ai/pricing.ts). Cheap models do the bulk work;

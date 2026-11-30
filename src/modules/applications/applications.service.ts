@@ -13,7 +13,12 @@ const PORTAL_BY_PROVIDER: Record<string, Portal> = {
 };
 
 /** Record that the user applied to a job (idempotent per job). */
-export async function markApplied(userId: string, jobTargetId: string, via?: Portal) {
+export async function markApplied(
+  userId: string,
+  jobTargetId: string,
+  via?: Portal,
+  externalRef?: string,
+) {
   const job = await db.jobTarget.findFirst({
     where: { id: jobTargetId, userId }, // ownership scoping
     select: { id: true, source: { select: { provider: true } } },
@@ -21,7 +26,13 @@ export async function markApplied(userId: string, jobTargetId: string, via?: Por
   if (!job) throw new Error("Job not found.");
 
   const portal: Portal = via ?? (job.source ? PORTAL_BY_PROVIDER[job.source.provider] ?? "OTHER" : "OTHER");
-  const data = { status: "SUBMITTED" as const, submittedAt: new Date(), mode: "ASSISTED" as const, portal };
+  const data = {
+    status: "SUBMITTED" as const,
+    submittedAt: new Date(),
+    mode: "ASSISTED" as const,
+    portal,
+    ...(externalRef ? { externalRef } : {}),
+  };
 
   const existing = await db.application.findFirst({ where: { userId, jobTargetId }, select: { id: true } });
   return existing

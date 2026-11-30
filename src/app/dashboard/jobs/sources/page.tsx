@@ -3,10 +3,16 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { boardPageUrl } from "@/modules/jobs/discovery/providers";
 import { AddSourceForm, PrefsForm, RemoveSourceButton, RunDiscoveryButton } from "./forms";
+import { GmailSection } from "./gmail-section";
 
 const PROVIDER_LABEL = { GREENHOUSE: "Greenhouse", LEVER: "Lever", ASHBY: "Ashby" } as const;
 
-export default async function JobSourcesPage() {
+export default async function JobSourcesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ gmail?: string; gmail_error?: string }>;
+}) {
+  const { gmail, gmail_error } = await searchParams;
   const session = await auth();
   const userId = session!.user.id;
 
@@ -83,6 +89,8 @@ export default async function JobSourcesPage() {
         )}
         <RunDiscoveryButton disabled={!hasRoles || sources.length === 0} />
       </section>
+
+      <GmailSection userId={userId} status={gmail} error={gmail_error?.slice(0, 300)} />
     </div>
   );
 }

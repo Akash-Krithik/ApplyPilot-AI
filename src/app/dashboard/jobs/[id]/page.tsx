@@ -7,6 +7,9 @@ import { evaluateJob } from "@/modules/jobs/jobs.groups";
 import { MatchPill } from "../match-pill";
 import { DeleteJobButton } from "../delete-job-button";
 import { ApplyPanel } from "./apply-panel";
+import { EmailPanel } from "./email-panel";
+import { draftApplicationEmail } from "@/modules/gmail/email-apply.service";
+import { gmailClient } from "@/modules/gmail/gmail.service";
 
 export default async function JobDetailPage({
   params,
@@ -32,6 +35,13 @@ export default async function JobDetailPage({
     }),
   ]);
   if (!job) notFound();
+
+  const [gmail, draft] = application
+    ? [null, null]
+    : await Promise.all([
+        db.gmailConnection.findUnique({ where: { userId }, select: { email: true } }),
+        draftApplicationEmail(userId, job.id),
+      ]);
 
   const resume = resumes.find((r) => r.id === resumeParam) ?? resumes[0];
   const ev = evaluateJob(job, resume?.skills.map((s) => s.skill) ?? [], env.SKILL_MATCH_THRESHOLD);
@@ -142,6 +152,16 @@ export default async function JobDetailPage({
         eligible={ev.meetsThreshold}
         appliedAt={application?.submittedAt?.toISOString() ?? null}
       />
+
+      {draft && (
+        <EmailPanel
+          jobId={job.id}
+          draft={draft}
+          gmailEmail={gmail?.email ?? null}
+          gmailConfigured={gmailClient() !== null}
+          defaultOpen={Boolean(job.applyEmail)}
+        />
+      )}
 
       {job.description && (
         <details className="rounded-lg border border-current/10 p-4 text-sm">

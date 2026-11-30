@@ -38,6 +38,7 @@ model User {
   dailyBudgets  DailyBudget[]
   workflowSteps WorkflowStep[]
   jobSources    JobSource[]
+  gmail         GmailConnection?
 
   @@map("users")
 }
@@ -484,4 +485,20 @@ model JobSource {
 
   @@unique([userId, provider, slug])
   @@map("job_sources")
+}
+
+// The user's Gmail, connected with the gmail.send scope ONLY (send, never read).
+// The refresh token is encrypted at rest (AES-256-GCM, see src/lib/crypto.ts).
+model GmailConnection {
+  id              String @id @default(cuid())
+  userId          String @unique
+  email           String
+  refreshTokenEnc String @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("gmail_connections")
 }
