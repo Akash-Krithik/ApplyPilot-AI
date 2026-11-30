@@ -23,7 +23,8 @@
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
     "worker:autoapply": "tsx src/modules/applications/autoapply/autoapply.worker.ts",
-    "prepare": "prisma generate"
+    "prepare": "prisma generate",
+    "worker:discovery": "tsx src/modules/jobs/discovery/discovery.worker.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.111.0",

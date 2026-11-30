@@ -2,6 +2,7 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { UploadForm } from "./upload-form";
+import { ResumeActions } from "./resume-actions";
 
 export default async function ResumesPage() {
   const session = await auth();
@@ -34,13 +35,13 @@ export default async function ResumesPage() {
         ) : (
           <ul className="divide-y divide-current/10 rounded-lg border border-current/10">
             {resumes.map((r) => (
-              <li key={r.id}>
+              <li key={r.id} className="flex items-center gap-3 px-4 py-3 hover:bg-current/5">
                 <Link
                   href={`/dashboard/resumes/${r.id}`}
-                  className="flex items-center justify-between px-4 py-3 hover:bg-current/5"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-3"
                 >
-                  <div>
-                    <p className="text-sm font-medium">{r.fileName ?? r.title}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{r.fileName ?? r.title}</p>
                     <p className="text-xs opacity-60">
                       {r._count.skills} skills
                       {r.analyses[0]?.seniority ? ` · ${r.analyses[0].seniority}` : ""} ·{" "}
@@ -49,6 +50,7 @@ export default async function ResumesPage() {
                   </div>
                   <StatusPill status={r.status} />
                 </Link>
+                <ResumeActions resumeId={r.id} canRetry={r.status === "FAILED"} />
               </li>
             ))}
           </ul>

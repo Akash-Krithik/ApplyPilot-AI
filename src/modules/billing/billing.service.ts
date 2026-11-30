@@ -77,6 +77,18 @@ export async function syncSubscriptionFromStripe(params: {
   logger.info("Subscription synced", { userId: params.userId, plan, status: params.status });
 }
 
+/** Stripe Customer Portal: change card, see invoices, cancel. Returns its URL. */
+export async function createBillingPortal(userId: string): Promise<string> {
+  const stripe = requireStripe();
+  const sub = await db.subscription.findUnique({ where: { userId } });
+  if (!sub?.stripeCustomerId) throw new Error("No billing account yet. Upgrade first.");
+  const session = await stripe.billingPortal.sessions.create({
+    customer: sub.stripeCustomerId,
+    return_url: `${env.APP_URL}/dashboard/billing`,
+  });
+  return session.url;
+}
+
 /** Whether a user may use auto-apply (Pro + active). */
 export async function canUseAutoApply(userId: string): Promise<boolean> {
   const sub = await db.subscription.findUnique({ where: { userId } });

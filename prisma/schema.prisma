@@ -34,6 +34,11 @@ model User {
   jobTargets    JobTarget[]
   applications  Application[]
   autoApplyPref AutoApplyPreference?
+  aiAttempts    AiAttempt[]
+  dailyBudgets  DailyBudget[]
+  workflowSteps WorkflowStep[]
+  jobSources    JobSource[]
+  gmail         GmailConnection?
 
   @@map("users")
 }
@@ -83,23 +88,23 @@ model VerificationToken {
 // ─────────────────────────────────────────────────────────────
 
 model Resume {
-  id        String       @id @default(cuid())
-  userId    String
-  title     String       @default("My Resume")
+  id       String       @id @default(cuid())
+  userId   String
+  title    String       @default("My Resume")
   // Original uploaded file (stored in object storage; we keep a pointer + extracted text)
-  fileName  String?
-  fileUrl   String?
-  mimeType  String?
-  rawText   String       @db.Text
-  status    ResumeStatus @default(UPLOADED)
+  fileName String?
+  fileUrl  String?
+  mimeType String?
+  rawText  String       @db.Text
+  status   ResumeStatus @default(UPLOADED)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  analyses  ResumeAnalysis[]
-  tailored  TailoredResume[]
-  skills    ResumeSkill[]
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analyses ResumeAnalysis[]
+  tailored TailoredResume[]
+  skills   ResumeSkill[]
 
   @@index([userId])
   @@map("resumes")
@@ -140,11 +145,14 @@ model ResumeAnalysis {
 
 // Normalized skills extracted from a resume (for fast matching queries).
 model ResumeSkill {
-  id       String @id @default(cuid())
+  id       String  @id @default(cuid())
   resumeId String
   skill    String // normalized lowercase, e.g. "typescript"
   category String? // e.g. "language" | "framework" | "tool" | "soft"
   evidence String? @db.Text // where in the resume this was inferred from
+  // "extracted" = found by AI in the resume; "user" = confirmed by the user
+  // when asked (one-question recovery). User-confirmed skills count for matching.
+  source   String  @default("extracted")
 
   resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
 
@@ -155,13 +163,18 @@ model ResumeSkill {
 
 // A role-tailored variant of a resume produced by the AI.
 model TailoredResume {
-  id          String  @id @default(cuid())
-  resumeId    String
-  jobTargetId String?
-  targetRole  String
-  content     String  @db.Text // tailored resume (markdown)
-  matchScore  Float // % skill match against the target role at tailoring time
-  modelUsed   String
+  id               String   @id @default(cuid())
+  resumeId         String
+  jobTargetId      String?
+  targetRole       String
+  content          String   @db.Text // final tailored resume text (accepted changes applied)
+  summary          String?  @db.Text // tailored professional summary
+  skillsLine       String[] @default([]) // skills to highlight (all present in the resume)
+  // Per-bullet changes: [{ id, original, rewritten, requirement, status, reason, accepted }]
+  patches          Json?
+  generatorVersion Int?
+  matchScore       Float // % skill match against the target role at tailoring time
+  modelUsed        String
 
   createdAt DateTime @default(now())
 
@@ -178,15 +191,36 @@ model TailoredResume {
 
 // A role the user wants to target (either free-text or from a scraped/importer feed).
 model JobTarget {
-  id           String  @id @default(cuid())
-  userId       String
-  title        String
-  company      String?
-  location     String?
-  description  String? @db.Text
-  requiredSkills String[]
-  sourceUrl    String?
-  sourcePortal Portal?
+  id             String   @id @default(cuid())
+  userId         String
+  title          String
+  company        String?
+  location       String?
+  description    String?  @db.Text
+  requiredSkills String[] // group labels (flat form, kept for older callers)
+  sourceUrl      String?
+  sourcePortal   Portal?
+
+  // Structured requirements extracted from `description` (see modules/jobs).
+  // JSON array of { label, anyOf: string[], quote } — one entry per required
+  // skill group, e.g. "Java or Kotlin" counts once.
+  requiredGroups   Json?
+  preferredSkills  String[] @default([]) // nice-to-haves: ranking only, never gating
+  descriptionHash  String? // sha256 of description; same text reuses extraction
+  extractorVersion Int?
+  // True when requirements couldn't be extracted reliably; never auto-eligible.
+  needsReview      Boolean  @default(false)
+
+  // Where this job came from. DISCOVERED jobs are pulled from official public
+  // company job boards (Greenhouse / Lever / Ashby) by the discovery run.
+  origin     JobOrigin @default(MANUAL)
+  sourceId   String?
+  externalId String? // posting id at the source
+  applyUrl   String? // official application page
+  applyEmail String? // address found in the posting, for email applications
+  postedAt   DateTime?
+
+  source JobSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 
@@ -195,6 +229,7 @@ model JobTarget {
   applications Application[]
   tailored     TailoredResume[]
 
+  @@unique([userId, sourceId, externalId])
   @@index([userId])
   @@map("job_targets")
 }
@@ -205,10 +240,13 @@ model SkillMatch {
   jobTargetId String
   resumeId    String
 
-  matchedSkills String[]
-  missingSkills String[]
-  score         Float // 0–100, % of required skills present in the resume
-  meetsThreshold Boolean // score >= SKILL_MATCH_THRESHOLD (default 40)
+  matchedSkills  String[]
+  missingSkills  String[]
+  score          Float // 0–100, % of required skills present in the resume
+  meetsThreshold Boolean // 100*matchedCount >= threshold*requiredCount
+  matchedCount   Int      @default(0)
+  requiredCount  Int      @default(0)
+  ruleVersion    Int      @default(1) // MATCH_RULE_VERSION used to compute this row
 
   createdAt DateTime @default(now())
 
@@ -228,10 +266,11 @@ model Application {
   mode        ApplyMode         @default(ASSISTED)
 
   // Auto-apply audit trail — critical for compliance & debugging.
-  externalRef  String? // portal-side application id, if returned
-  submittedAt  DateTime?
-  failureReason String?  @db.Text
-  attempts     Int       @default(0)
+  externalRef   String? // portal-side application id, if returned
+  submittedAt   DateTime?
+  failureReason String?   @db.Text
+  attempts      Int       @default(0)
+  outcomeAt     DateTime? // when the latest outcome (interview/offer/rejected) was recorded
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -251,6 +290,10 @@ enum ApplicationStatus {
   SUBMITTED
   FAILED
   SKIPPED // e.g. did not meet the 40% skill-match gate
+  INTERVIEW // outcome: invited to interview
+  OFFER // outcome: received an offer
+  REJECTED // outcome: rejected
+  WITHDRAWN // outcome: user withdrew
 }
 
 enum ApplyMode {
@@ -264,19 +307,23 @@ enum Portal {
   INDEED
   INTERNAL // ApplyPilot's own board
   OTHER
+  GREENHOUSE
+  LEVER
+  ASHBY
+  EMAIL // applied by email (e.g. from the user's Gmail)
 }
 
 // Per-user auto-apply configuration (only usable with an active subscription).
 model AutoApplyPreference {
-  id       String @id @default(cuid())
-  userId   String @unique
+  id     String @id @default(cuid())
+  userId String @unique
 
-  enabled          Boolean  @default(false)
-  minMatchScore    Int      @default(40) // never apply below this
-  dailyLimit       Int      @default(10)
-  allowedPortals   Portal[]
-  targetRoles      String[]
-  targetLocations  String[]
+  enabled         Boolean  @default(false)
+  minMatchScore   Int      @default(40) // never apply below this
+  dailyLimit      Int      @default(10)
+  allowedPortals  Portal[]
+  targetRoles     String[]
+  targetLocations String[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -294,12 +341,12 @@ model Subscription {
   id     String @id @default(cuid())
   userId String @unique
 
-  plan               Plan               @default(FREE)
-  status             SubscriptionStatus @default(ACTIVE)
-  stripeCustomerId   String?            @unique
-  stripeSubscriptionId String?          @unique
-  currentPeriodEnd   DateTime?
-  cancelAtPeriodEnd  Boolean            @default(false)
+  plan                 Plan               @default(FREE)
+  status               SubscriptionStatus @default(ACTIVE)
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean            @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -319,4 +366,152 @@ enum SubscriptionStatus {
   PAST_DUE
   CANCELED
   INCOMPLETE
+}
+
+// ─────────────────────────────────────────────────────────────
+// AI metering, budgets & replayable workflow steps (see docs/AGENTIC_PLAN.md)
+// Money is stored as integer micro-dollars (1 USD = 1_000_000).
+// ─────────────────────────────────────────────────────────────
+
+// One row per model call. Created BEFORE dispatch (status RESERVED) so a worker
+// crash at any point leaves an auditable record.
+model AiAttempt {
+  id      String  @id @default(cuid())
+  userId  String
+  stepId  String? // WorkflowStep this call belongs to, if any
+  purpose String // e.g. "resume.analyze"
+  model   String
+  effort  String?
+
+  status AiAttemptStatus @default(RESERVED)
+
+  reservedMicros Int // worst-case cost held against the daily budget
+  costMicros     Int? // actual cost once usage is known
+
+  inputTokens       Int?
+  outputTokens      Int?
+  cacheReadTokens   Int?
+  cacheWriteTokens  Int?
+  stopReason        String?
+  providerMessageId String?
+  priceVersion      String
+  error             String? @db.Text
+
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  step WorkflowStep? @relation(fields: [stepId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("ai_attempts")
+}
+
+enum AiAttemptStatus {
+  RESERVED // budget held, request about to be / being sent
+  SUCCEEDED // valid output, billed
+  INCOMPLETE // billed but unusable: refusal or max_tokens
+  INVALID_OUTPUT // billed but failed schema validation
+  FAILED // provider rejected the request (not billed)
+  UNKNOWN // connection lost after send; spend uncertain, reservation kept
+}
+
+// Per-user, per-UTC-day spend. Reservations are taken atomically before each
+// call, so concurrent workers cannot overspend the cap.
+model DailyBudget {
+  id             String @id @default(cuid())
+  userId         String
+  day            String // UTC date, "YYYY-MM-DD"
+  capMicros      Int
+  spentMicros    Int    @default(0)
+  reservedMicros Int    @default(0)
+
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+  @@map("daily_budgets")
+}
+
+// A checkpoint in a workflow. A SUCCEEDED step with the same input hash is
+// replayed from `output` without another model call.
+model WorkflowStep {
+  id         String             @id @default(cuid())
+  userId     String
+  stepKey    String // logical key, e.g. "resume.analyze:<text sha256>"
+  inputHash  String // hash of everything that affects the output (prompt version, model, input)
+  status     WorkflowStepStatus @default(RUNNING)
+  output     Json?
+  error      String?            @db.Text
+  attempts   Int                @default(1)
+  leaseUntil DateTime? // RUNNING steps past their lease may be reclaimed
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  aiAttempts AiAttempt[]
+
+  @@unique([userId, stepKey])
+  @@map("workflow_steps")
+}
+
+enum WorkflowStepStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+// ─────────────────────────────────────────────────────────────
+// Job discovery from official, free, public company job boards
+// ─────────────────────────────────────────────────────────────
+
+enum JobOrigin {
+  MANUAL // pasted by the user
+  DISCOVERED // found by the discovery run
+}
+
+enum JobProvider {
+  GREENHOUSE // boards-api.greenhouse.io (public Job Board API)
+  LEVER // api.lever.co/v0/postings (public Postings API)
+  ASHBY // api.ashbyhq.com/posting-api (public Job Posting API)
+}
+
+// A company job board the user follows.
+model JobSource {
+  id            String      @id @default(cuid())
+  userId        String
+  provider      JobProvider
+  slug          String // board token / site name at the provider
+  name          String // display name, e.g. "Stripe"
+  enabled       Boolean     @default(true)
+  lastFetchedAt DateTime?
+  lastError     String?     @db.Text
+  lastJobCount  Int         @default(0)
+
+  createdAt DateTime @default(now())
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobs JobTarget[]
+
+  @@unique([userId, provider, slug])
+  @@map("job_sources")
+}
+
+// The user's Gmail, connected with the gmail.send scope ONLY (send, never read).
+// The refresh token is encrypted at rest (AES-256-GCM, see src/lib/crypto.ts).
+model GmailConnection {
+  id              String @id @default(cuid())
+  userId          String @unique
+  email           String
+  refreshTokenEnc String @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("gmail_connections")
 }

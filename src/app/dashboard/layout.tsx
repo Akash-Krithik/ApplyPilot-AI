@@ -17,7 +17,7 @@ export default async function DashboardLayout({
 
   return (
     <div className="min-h-screen">
-      <header className="flex items-center justify-between border-b border-current/10 px-6 py-4">
+      <header className="flex items-center justify-between border-b border-current/10 px-6 py-4 print:hidden">
         <div className="flex items-center gap-6">
           <Link href="/dashboard" className="font-semibold">
             ApplyPilot&nbsp;AI
@@ -25,6 +25,15 @@ export default async function DashboardLayout({
           <nav className="flex items-center gap-4 text-sm opacity-80">
             <Link href="/dashboard/resumes" className="hover:opacity-100">
               Resumes
+            </Link>
+            <Link href="/dashboard/jobs" className="hover:opacity-100">
+              Jobs
+            </Link>
+            <Link href="/dashboard/applications" className="hover:opacity-100">
+              Applications
+            </Link>
+            <Link href="/dashboard/settings" className="hover:opacity-100">
+              Settings
             </Link>
           </nav>
         </div>

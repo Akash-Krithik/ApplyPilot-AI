@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { ingestAndAnalyzeResume } from "@/modules/resume/resume.service";
 import { getUserId } from "@/modules/auth/session";
 import { logger } from "@/lib/logger";
+import { toUserError } from "@/lib/ai/errors";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs"; // pdf-parse/mammoth need the Node runtime
 export const maxDuration = 60;
@@ -17,6 +19,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    await rateLimit(`upload:${userId}`, 20, 60 * 60); // uploads per hour
     const form = await req.formData();
     const file = form.get("file");
 
@@ -34,8 +37,10 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Analysis failed";
-    logger.error("POST /api/resume/analyze failed", { error: message });
-    return NextResponse.json({ error: message }, { status: 400 });
+    logger.error("POST /api/resume/analyze failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    const { message, status } = toUserError(err);
+    return NextResponse.json({ error: message }, { status });
   }
 }

@@ -18,7 +18,7 @@ compliant) submits applications across supported job portals.
 | Framework      | Next.js 15 (App Router) + TypeScript (strict)      |
 | UI             | React 19 + Tailwind CSS v4                          |
 | Database       | PostgreSQL via Prisma ORM                           |
-| AI             | Claude (Anthropic SDK), model `claude-opus-4-8`    |
+| AI             | Claude (Anthropic SDK), tiered: Haiku 5.5 / Sonnet 5.5, metered via `src/lib/ai` |
 | Auth           | Auth.js (NextAuth v5) — _to be wired (M1)_          |
 | Billing        | Stripe (subscriptions + webhooks)                  |
 | Jobs/queue     | BullMQ + Redis                                      |

@@ -16,7 +16,7 @@ const MAX_BYTES = 8 * 1024 * 1024; // 8 MB
 
 type State =
   | { kind: "idle" }
-  | { kind: "working" }
+  | { kind: "working"; percent: number } // percent < 100 = uploading; 100 = analyzing
   | { kind: "done"; resumeId: string; analysis: ResumeAnalysisResult }
   | { kind: "error"; message: string };
 
@@ -38,13 +38,33 @@ export function UploadForm() {
         return;
       }
       setFileName(file.name);
-      setState({ kind: "working" });
+      setState({ kind: "working", percent: 0 });
       try {
         const body = new FormData();
         body.append("file", file);
-        const res = await fetch("/api/resume/analyze", { method: "POST", body });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Analysis failed");
+        // XHR (not fetch) so we can report upload progress.
+        const { ok, data } = await new Promise<{ ok: boolean; data: { error?: string; resumeId: string; analysis: ResumeAnalysisResult } }>(
+          (resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open("POST", "/api/resume/analyze");
+            xhr.upload.onprogress = (e) => {
+              if (e.lengthComputable) {
+                setState({ kind: "working", percent: Math.min(99, Math.round((e.loaded / e.total) * 100)) });
+              }
+            };
+            xhr.upload.onload = () => setState({ kind: "working", percent: 100 });
+            xhr.onload = () => {
+              try {
+                resolve({ ok: xhr.status >= 200 && xhr.status < 300, data: JSON.parse(xhr.responseText) });
+              } catch {
+                reject(new Error("Unexpected server response."));
+              }
+            };
+            xhr.onerror = () => reject(new Error("Network error. Check your connection and try again."));
+            xhr.send(body);
+          },
+        );
+        if (!ok) throw new Error(data.error ?? "Analysis failed");
         setState({ kind: "done", resumeId: data.resumeId, analysis: data.analysis });
         router.refresh(); // update the resume list
       } catch (err) {
@@ -97,8 +117,18 @@ export function UploadForm() {
             if (file) void submit(file);
           }}
         />
-        {working ? (
-          <p className="text-sm">Analyzing {fileName}…</p>
+        {state.kind === "working" ? (
+          <div className="w-full max-w-sm space-y-2">
+            <p className="text-sm">
+              {state.percent < 100 ? `Uploading ${fileName}… ${state.percent}%` : `Analyzing ${fileName}…`}
+            </p>
+            <div className="h-1.5 overflow-hidden rounded-full bg-current/10" role="progressbar" aria-valuenow={state.percent} aria-valuemin={0} aria-valuemax={100}>
+              <div
+                className={`h-full rounded-full bg-current/70 transition-all ${state.percent === 100 ? "animate-pulse" : ""}`}
+                style={{ width: `${state.percent}%` }}
+              />
+            </div>
+          </div>
         ) : (
           <>
             <p className="text-sm font-medium">Drop your resume here, or click to browse</p>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { registerUser, RegistrationError } from "@/modules/auth/auth.service";
 import { logger } from "@/lib/logger";
+import { clientIp, rateLimit, RateLimitError } from "@/lib/rate-limit";
 
 export const runtime = "nodejs"; // bcrypt needs Node
 
@@ -16,6 +17,12 @@ const bodySchema = z.object({
  * Programmatic registration endpoint (the web UI uses the server action).
  */
 export async function POST(req: NextRequest) {
+  try {
+    await rateLimit(`register:ip:${await clientIp()}`, 5, 60 * 60);
+  } catch (err) {
+    if (err instanceof RateLimitError) return NextResponse.json({ error: err.message }, { status: 429 });
+    throw err;
+  }
   let body: unknown;
   try {
     body = await req.json();
