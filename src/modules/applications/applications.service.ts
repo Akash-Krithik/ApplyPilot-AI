@@ -43,6 +43,44 @@ export async function markApplied(
     : db.application.create({ data: { userId, jobTargetId, ...data } });
 }
 
+/** Outcomes the user can record after applying. */
+export const OUTCOME_STATUSES = ["SUBMITTED", "INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN"] as const;
+export type OutcomeStatus = (typeof OUTCOME_STATUSES)[number];
+
+/** Record what happened with an application (interview, offer, rejection…). */
+export async function setOutcome(userId: string, applicationId: string, status: OutcomeStatus) {
+  if (!OUTCOME_STATUSES.includes(status)) throw new Error("Invalid status.");
+  const res = await db.application.updateMany({
+    where: { id: applicationId, userId, status: { in: APPLIED_STATUSES } }, // ownership-scoped
+    data: { status, outcomeAt: status === "SUBMITTED" ? null : new Date() },
+  });
+  if (res.count === 0) throw new Error("Application not found.");
+}
+
+/**
+ * Simple outcome stats. "No reply yet" stays separate from "rejected", and a
+ * rate is only shown with its sample size so small numbers aren't over-read.
+ */
+export function outcomeStats(apps: { status: ApplicationStatus; portal: Portal }[]) {
+  const applied = apps.filter((a) => APPLIED_STATUSES.includes(a.status));
+  const responded = applied.filter((a) => ["INTERVIEW", "OFFER", "REJECTED"].includes(a.status));
+  const positive = applied.filter((a) => ["INTERVIEW", "OFFER"].includes(a.status));
+  const byPortal = new Map<Portal, { applied: number; positive: number }>();
+  for (const a of applied) {
+    const row = byPortal.get(a.portal) ?? { applied: 0, positive: 0 };
+    row.applied++;
+    if (a.status === "INTERVIEW" || a.status === "OFFER") row.positive++;
+    byPortal.set(a.portal, row);
+  }
+  return {
+    applied: applied.length,
+    responded: responded.length,
+    interviews: positive.length,
+    waiting: applied.filter((a) => a.status === "SUBMITTED").length,
+    byPortal: [...byPortal.entries()].map(([portal, v]) => ({ portal, ...v })),
+  };
+}
+
 /** Undo a mistaken "mark as applied". */
 export async function unmarkApplied(userId: string, jobTargetId: string) {
   await db.application.deleteMany({ where: { userId, jobTargetId, status: { in: APPLIED_STATUSES } } });
