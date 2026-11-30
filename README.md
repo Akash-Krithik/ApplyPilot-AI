@@ -80,6 +80,7 @@ npm run worker:autoapply   # (separate terminal) auto-apply worker
 | `npm run db:studio`         | Prisma Studio                        |
 | `npm run worker:autoapply`  | Run the auto-apply queue worker      |
 | `npm run worker:discovery`  | Nightly auto-find scheduler          |
+| `npm run test:e2e`          | Browser test of the full funnel (run against a server with `AI_MODE=mock`; set `E2E_BASE_URL`) |
 
 ## ⚠️ A note on auto-apply & compliance
 

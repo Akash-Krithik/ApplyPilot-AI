@@ -24,7 +24,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "worker:autoapply": "tsx src/modules/applications/autoapply/autoapply.worker.ts",
     "prepare": "prisma generate",
-    "worker:discovery": "tsx src/modules/jobs/discovery/discovery.worker.ts"
+    "worker:discovery": "tsx src/modules/jobs/discovery/discovery.worker.ts",
+    "test:e2e": "tsx e2e/core-funnel.e2e.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.111.0",
