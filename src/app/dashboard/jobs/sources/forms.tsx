@@ -81,7 +81,7 @@ export function AddSourceForm() {
           name="url"
           required
           className={field}
-          placeholder="https://boards.greenhouse.io/stripe  ·  jobs.lever.co/palantir  ·  jobs.ashbyhq.com/notion"
+          placeholder="Paste a careers page link, e.g. jobs.smartrecruiters.com/BoschGroup"
         />
         <button type="submit" disabled={pending} className={`${primary} shrink-0`} style={primaryStyle}>
           {pending ? "Checking…" : "Add company"}

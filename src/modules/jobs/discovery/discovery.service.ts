@@ -3,7 +3,13 @@ import { logger } from "@/lib/logger";
 import { BudgetExceededError } from "@/lib/ai/budget";
 import { createJobRecord } from "../jobs.service";
 import { MAX_DESCRIPTION_CHARS, MIN_DESCRIPTION_CHARS } from "../requirements";
-import { fetchBoardName, fetchPostings, parseBoardUrl, type DiscoveredPosting } from "./providers";
+import {
+  fetchBoardName,
+  fetchPostingDetail,
+  fetchPostings,
+  parseBoardUrl,
+  type DiscoveredPosting,
+} from "./providers";
 import { matchesTargets } from "./filter";
 
 /** Max NEW postings analyzed per run (each costs one cheap AI call in live mode). */
@@ -15,11 +21,16 @@ export async function addJobSource(userId: string, careersUrl: string) {
   const ref = parseBoardUrl(careersUrl);
   if (!ref) {
     throw new Error(
-      "That link isn't a supported job board. Use a careers page on boards.greenhouse.io, jobs.lever.co or jobs.ashbyhq.com.",
+      "That link isn't a supported job board. Use a careers page on Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Recruitee (see the examples above).",
     );
   }
   // Validate by fetching once; also tells the user how many openings exist.
   const postings = await fetchPostings(ref);
+  if (postings.length === 0 && ref.provider === "SMARTRECRUITERS") {
+    throw new Error(
+      "No jobs found for that SmartRecruiters company. The company id in the link is case-sensitive (e.g. BoschGroup).",
+    );
+  }
   const name = await fetchBoardName(ref);
   return db.jobSource.upsert({
     where: { userId_provider_slug: { userId, provider: ref.provider, slug: ref.slug } },
@@ -96,7 +107,9 @@ export async function discoverJobs(
   }
 
   // 1. Fetch all boards in parallel.
-  const fetched = await Promise.allSettled(sources.map((s) => fetchPostings(s)));
+  const fetched = await Promise.allSettled(
+    sources.map((s) => fetchPostings(s, { roles: pref.targetRoles })),
+  );
   const candidates: { sourceId: string; company: string; posting: DiscoveredPosting }[] = [];
   await Promise.all(
     fetched.map(async (r, i) => {
@@ -139,9 +152,12 @@ export async function discoverJobs(
       report.deferred = fresh.length - i;
       break;
     }
-    const text = c.posting.description.slice(0, MAX_DESCRIPTION_CHARS);
-    if (text.trim().length < MIN_DESCRIPTION_CHARS) continue;
     try {
+      // Some boards (SmartRecruiters) only return descriptions per posting.
+      const posting = await fetchPostingDetail(c.posting);
+      c.posting = posting;
+      const text = posting.description.slice(0, MAX_DESCRIPTION_CHARS);
+      if (text.trim().length < MIN_DESCRIPTION_CHARS) continue;
       const { evaluation } = await createJobRecord(userId, {
         description: text,
         title: c.posting.title,

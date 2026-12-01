@@ -5,7 +5,14 @@ import { boardPageUrl } from "@/modules/jobs/discovery/providers";
 import { AddSourceForm, PrefsForm, RemoveSourceButton, RunDiscoveryButton } from "./forms";
 import { GmailSection } from "./gmail-section";
 
-const PROVIDER_LABEL = { GREENHOUSE: "Greenhouse", LEVER: "Lever", ASHBY: "Ashby" } as const;
+const PROVIDER_LABEL = {
+  GREENHOUSE: "Greenhouse",
+  LEVER: "Lever",
+  ASHBY: "Ashby",
+  SMARTRECRUITERS: "SmartRecruiters",
+  WORKABLE: "Workable",
+  RECRUITEE: "Recruitee",
+} as const;
 
 export default async function JobSourcesPage({
   searchParams,
@@ -49,11 +56,17 @@ export default async function JobSourcesPage({
         <div>
           <h2 className="text-lg font-medium">2. Companies to follow</h2>
           <p className="mt-1 text-sm opacity-70">
-            Paste a company&apos;s careers page link if it&apos;s hosted on Greenhouse, Lever or Ashby
-            (many tech companies are). Tip: open a company&apos;s &quot;Careers&quot; page and click any
-            job: if the address starts with <code>boards.greenhouse.io</code>,{" "}
-            <code>jobs.lever.co</code> or <code>jobs.ashbyhq.com</code>, it works.
+            Paste a company&apos;s careers page link. Tip: open the company&apos;s &quot;Careers&quot; page
+            and click any job. If the address looks like one of these, it works:
           </p>
+          <ul className="mt-2 grid gap-x-6 gap-y-1 text-xs opacity-70 sm:grid-cols-2">
+            <li><code>boards.greenhouse.io/stripe</code></li>
+            <li><code>jobs.lever.co/palantir</code></li>
+            <li><code>jobs.ashbyhq.com/notion</code></li>
+            <li><code>jobs.smartrecruiters.com/BoschGroup</code></li>
+            <li><code>apply.workable.com/huggingface</code></li>
+            <li><code>bunq.recruitee.com</code></li>
+          </ul>
         </div>
         <AddSourceForm />
         {sources.length > 0 && (

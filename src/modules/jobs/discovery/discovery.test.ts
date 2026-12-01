@@ -12,6 +12,16 @@ describe("parseBoardUrl", () => {
     expect(parseBoardUrl("https://jobs.ashbyhq.com/notion")).toEqual({ provider: "ASHBY", slug: "notion" });
   });
 
+  it("recognizes SmartRecruiters, Workable and Recruitee", () => {
+    expect(parseBoardUrl("https://jobs.smartrecruiters.com/BoschGroup/744000164472899-x")).toEqual({ provider: "SMARTRECRUITERS", slug: "BoschGroup" });
+    expect(parseBoardUrl("careers.smartrecruiters.com/BoschGroup")).toEqual({ provider: "SMARTRECRUITERS", slug: "BoschGroup" });
+    expect(parseBoardUrl("https://apply.workable.com/huggingface/j/81B46579FE/")).toEqual({ provider: "WORKABLE", slug: "huggingface" });
+    expect(parseBoardUrl("https://acme.workable.com")).toEqual({ provider: "WORKABLE", slug: "acme" });
+    expect(parseBoardUrl("https://bunq.recruitee.com/o/some-role")).toEqual({ provider: "RECRUITEE", slug: "bunq" });
+    expect(parseBoardUrl("https://apply.workable.com/j/81B46579FE")).toBeNull(); // job link without the account
+    expect(parseBoardUrl("https://www.recruitee.com/")).toBeNull();
+  });
+
   it("rejects other sites and junk", () => {
     expect(parseBoardUrl("https://www.linkedin.com/jobs/view/1")).toBeNull();
     expect(parseBoardUrl("https://evil.com/boards.greenhouse.io/x")).toBeNull();

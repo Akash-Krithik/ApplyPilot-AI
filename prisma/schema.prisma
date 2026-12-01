@@ -477,6 +477,9 @@ enum JobProvider {
   GREENHOUSE // boards-api.greenhouse.io (public Job Board API)
   LEVER // api.lever.co/v0/postings (public Postings API)
   ASHBY // api.ashbyhq.com/posting-api (public Job Posting API)
+  SMARTRECRUITERS // api.smartrecruiters.com/v1/companies/{id}/postings (public Posting API)
+  WORKABLE // apply.workable.com/api/v1/widget/accounts/{account} (public careers widget)
+  RECRUITEE // {company}.recruitee.com/api/offers (public careers API)
 }
 
 // A company job board the user follows.
