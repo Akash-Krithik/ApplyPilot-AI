@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ApplyPilot AI — Product Workflow</title>
+<style>
+/* Layout: summary header (maturity, legend, how-to-read) over a zoomable swimlane canvas; click any block for its evidence. */
+:root{
+  --bg:#f4f6fa; --surface:#ffffff; --fg:#152033; --muted:#5d6880; --line:#d6dce8; --lane-a:#f9fafc; --lane-b:#f1f4f9;
+  --green:#15803d; --green-bg:#e6f5ea; --blue:#1d4ed8; --blue-bg:#e5edff; --orange:#c2410c; --orange-bg:#fdeee3;
+  --red:#b91c1c; --red-bg:#fde8e8; --grey:#5b6475; --grey-bg:#eceef2; --edge:#4b5872; --accent:#1d4ed8;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0d1422; --surface:#151f32; --fg:#e7ecf6; --muted:#9aa6bf; --line:#2a3650; --lane-a:#121b2c; --lane-b:#0f1726;
+  --green:#4ade80; --green-bg:#12301f; --blue:#7aa2ff; --blue-bg:#16264a; --orange:#fb923c; --orange-bg:#3a2312;
+  --red:#f87171; --red-bg:#3b1618; --grey:#9aa3b5; --grey-bg:#222c3f; --edge:#8f9bb5; --accent:#7aa2ff; color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;display:flex;flex-direction:column;overflow:hidden}
+header{padding:14px 16px 10px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line);background:var(--surface)}
+.top{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between}
+h1{margin:0;font-size:20px;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px;margin-top:2px;max-width:70ch}
+.maturity{display:flex;flex-direction:column;gap:6px;min-width:min(520px,100%)}
+.track{display:flex;gap:4px}
+.track div{flex:1;text-align:center;font-size:11px;font-weight:600;padding:5px 2px;border-radius:6px;background:var(--grey-bg);color:var(--muted)}
+.track div.done{background:var(--green-bg);color:var(--green)}
+.track div.here{background:var(--accent);color:var(--surface);box-shadow:0 0 0 2px var(--accent)}
+.mat-note{font-size:12px;color:var(--muted)}
+.mat-note b{color:var(--fg)}
+.row2{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:12px}
+.legend{display:flex;flex-wrap:wrap;gap:6px}
+.legend button{font:inherit;font-size:12px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:3px 10px;cursor:pointer}
+.legend button i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.legend button b{font-variant-numeric:tabular-nums}
+.legend button.on{outline:2px solid var(--accent)}
+.kinds{display:flex;gap:6px;flex-wrap:wrap;color:var(--muted)}
+.chip{font-size:10px;font-weight:700;letter-spacing:.04em;padding:2px 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted);background:var(--surface)}
+.chip.you{border-color:var(--accent);color:var(--accent)}
+.how{color:var(--muted)}
+main{position:relative;flex:1;min-height:0}
+#canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#canvas.drag{cursor:grabbing}
+.controls{position:absolute;left:12px;bottom:12px;display:flex;gap:6px;z-index:2}
+.controls button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:16px;cursor:pointer}
+.controls button.wide{width:auto;padding:0 10px;font-size:12px}
+.hint{position:absolute;right:12px;bottom:12px;font-size:11px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+/* SVG */
+.lane-bg-0,.lane-bg-2,.lane-bg-4{fill:var(--lane-a)} .lane-bg-1,.lane-bg-3{fill:var(--lane-b)}
+.lane-label{fill:var(--surface);stroke:var(--line)}
+.lane-title{fill:var(--fg);font-size:15px;font-weight:700}
+.lane-sub{fill:var(--muted);font-size:11px}
+.phase-bg{fill:var(--surface);stroke:var(--line)}
+.phase-num{fill:var(--accent)} .phase-num-t{fill:var(--surface);font-size:13px;font-weight:700}
+.phase-t{fill:var(--fg);font-size:14px;font-weight:700} .phase-s{fill:var(--muted);font-size:11px}
+.grid{stroke:var(--line);stroke-dasharray:3 5}
+.edge{fill:none;stroke:var(--edge);stroke-width:1.8}
+.edge.loop{stroke:var(--accent);stroke-dasharray:6 5}
+.edge.no{stroke:var(--red);stroke-dasharray:6 5}
+.edge.opt{stroke:var(--grey);stroke-dasharray:2 5}
+.edge.block{stroke:var(--red);stroke-width:1.4;stroke-dasharray:3 4;opacity:.8}
+.elabel rect{fill:var(--surface);stroke:var(--line)} .elabel text{fill:var(--fg);font-size:11px;font-weight:600}
+.dimmed{opacity:.15}
+.node-wrap{cursor:pointer}
+.node{width:100%;height:100%;border-radius:12px;border:2px solid var(--c);background:var(--surface);padding:8px 10px 8px;display:flex;flex-direction:column;gap:4px;font-family:var(--font);color:var(--fg);overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.node:hover{box-shadow:0 0 0 3px var(--cbg)}
+.node .hd{display:flex;align-items:center;gap:6px}
+.node .num{font-size:11px;font-weight:800;color:var(--c);background:var(--cbg);border-radius:5px;padding:1px 5px;font-variant-numeric:tabular-nums}
+.node .kind{margin-left:auto}
+.node .t{font-size:13px;font-weight:700;line-height:1.25}
+.node .d{font-size:11.5px;line-height:1.35;color:var(--muted)}
+.node .st{margin-top:auto;display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.pill{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--cbg);color:var(--c)}
+.tag{font-size:10px;font-weight:600;padding:1px 6px;border-radius:999px;border:1px dashed var(--c);color:var(--c)}
+.s-green{--c:var(--green);--cbg:var(--green-bg)} .s-blue{--c:var(--blue);--cbg:var(--blue-bg)}
+.s-orange{--c:var(--orange);--cbg:var(--orange-bg)} .s-red{--c:var(--red);--cbg:var(--red-bg)} .s-grey{--c:var(--grey);--cbg:var(--grey-bg)}
+.node.outcome{border-width:3px;background:var(--cbg)}
+.dia{fill:var(--surface);stroke:var(--c);stroke-width:2.5}
+.dia-wrap:hover .dia{fill:var(--cbg)}
+/* Drawer */
+#drawer{position:absolute;top:0;right:0;height:100%;width:min(380px,100%);background:var(--surface);border-left:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:12px;overflow:auto;z-index:3;box-shadow:-8px 0 24px rgba(0,0,0,.08)}
+#drawer h2{margin:0;font-size:18px}
+#drawer .sec h3{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+#drawer .sec p{margin:0;line-height:1.5}
+#drawer .close{align-self:flex-end;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;padding:4px 10px;cursor:pointer}
+@media (max-width:640px){h1{font-size:17px}.hint{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1>ApplyPilot AI — how the product works today</h1>
+      <div class="sub">One map of the whole journey: what you do, what the app does by itself, where AI helps, and what's outside. Colours show how finished each step is, based on what was actually tested, not just written.</div>
+    </div>
+    <div class="maturity" aria-label="Product maturity">
+      <div class="track" id="track"></div>
+      <div class="mat-note" id="matnote"></div>
+    </div>
+  </div>
+  <div class="row2">
+    <div class="legend" id="legend"></div>
+    <div class="kinds"><span class="chip you">YOU</span>you do it <span class="chip">AUTO</span>runs by itself <span class="chip">AI</span>AI does it <span class="chip">OUTSIDE</span>another company's service</div>
+    <div class="how">Read the numbers left → right · solid arrow = main path · blue dashed = loop back · red dashed = "no" / blocked · click any block for details</div>
+  </div>
+</header>
+<main>
+  <svg id="canvas" role="img" aria-label="ApplyPilot product workflow swimlane diagram"></svg>
+  <div class="controls">
+    <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
+    <button id="zout" title="Zoom out" aria-label="Zoom out">−</button>
+    <button id="fit" class="wide" title="Fit to screen">Fit</button>
+    <button id="read" class="wide" title="Zoom to readable size at the start">Start</button>
+  </div>
+  <div class="hint">Scroll to zoom · drag to move · click a block</div>
+  <aside id="drawer" hidden></aside>
+</main>
+
+<script>
+/* ───────────── Data: every block is backed by evidence from the codebase (Dec 2026) ───────────── */
+const LANES = [
+  { key: "user", title: "You (the job seeker)", sub: "Manual actions & approvals" },
+  { key: "platform", title: "ApplyPilot app", sub: "Screens, rules, records" },
+  { key: "ai", title: "AI intelligence", sub: "Claude models (cheap tiers)" },
+  { key: "auto", title: "Automation engine", sub: "Runs by itself, no AI cost" },
+  { key: "ext", title: "Outside services", sub: "Job boards, Gmail, WhatsApp, Stripe" },
+];
+const PHASES = [
+  { n: 1, title: "Get started", sub: "Account & resume", from: 0, to: 1 },
+  { n: 2, title: "Understand you", sub: "AI reads your resume", from: 2, to: 3 },
+  { n: 3, title: "Find jobs", sub: "Official sources only", from: 4, to: 6 },
+  { n: 4, title: "Decide", sub: "The 40% rule", from: 7, to: 8 },
+  { n: 5, title: "Prepare", sub: "Limits & tailored resume", from: 9, to: 10 },
+  { n: 6, title: "Apply", sub: "You stay in control", from: 11, to: 12 },
+  { n: 7, title: "Track & learn", sub: "Replies & results", from: 13, to: 14 },
+  { n: 8, title: "Assistant, plans & safety", sub: "Around the whole journey", from: 15, to: 16 },
+  { n: 9, title: "Go live", sub: "What blocks real launch", from: 17, to: 18 },
+];
+const STATUS = {
+  green: { label: "Working & tested", desc: "Built and verified in a real test run" },
+  blue: { label: "Built, not verified", desc: "Code exists; never proven end-to-end for real" },
+  orange: { label: "Partly built", desc: "Some pieces exist but unused or incomplete" },
+  red: { label: "Missing / blocked", desc: "Needed but not there, or cannot work yet" },
+  grey: { label: "Not planned / by design", desc: "Intentionally not built" },
+};
+// kind: you | app | ai | auto | ext ; shape: box | decision | outcome
+const N = [
+  // 1 Get started
+  { id: "signup", lane: "user", col: 0, kind: "you", title: "Sign up & log in", text: "Email + password. Optional Google sign-in.", status: "green",
+    ev: "A real browser test signs up, logs in and later deletes the account. Login is protected against password guessing (tested).", gap: "Google sign-in is wired but never tried (needs Google keys)." },
+  { id: "recovery", lane: "platform", col: 0, kind: "app", title: "Password reset & email check", text: "Forgot your password? There is no way back in yet.", status: "red",
+    ev: "No password-reset or email-verification code exists anywhere in the project.", gap: "Must exist before real users sign up." },
+  { id: "upload", lane: "user", col: 1, kind: "you", title: "Upload your resume", text: "PDF, Word or text, with a progress bar.", status: "green",
+    ev: "Your real PDF was uploaded; the browser test uploads a file; progress bar built.", gap: "" },
+  { id: "store", lane: "platform", col: 1, kind: "app", title: "Read & save the file", text: "Pulls out the text. The original file stays on this computer only.", status: "green",
+    ev: "Text extraction works for PDF/Word/TXT (tested).", gap: "Files are on the local disk. Online storage is needed before launch (see stage 9)." },
+  // 2 Understand you
+  { id: "analyze", lane: "ai", col: 2, kind: "ai", title: "AI reads your resume", text: "Skills, level, strengths and gaps. Same resume is never paid for twice.", status: "blue", tag: "test mode only",
+    ev: "Runs end-to-end in free test mode (sample answers). Cost tracking, daily spending cap and 'don't pay twice' were tested on the database.", gap: "Never run with the real AI: the project is still in test mode (no real API key yet)." },
+  { id: "ok", lane: "platform", col: 2, kind: "app", shape: "decision", title: "Did it work?", status: "green",
+    ev: "A failed AI call marks the resume 'failed' and shows a friendly message (seen with an invalid key).", gap: "" },
+  { id: "retry", lane: "user", col: 2, kind: "you", title: "Retry or delete", text: "Re-run without re-uploading, or remove it.", status: "green",
+    ev: "Retry and delete tested on the database, including 'another user can't delete yours'.", gap: "" },
+  { id: "profile", lane: "platform", col: 3, kind: "app", title: "Your skill profile", text: "Skills the AI found + skills you confirmed yourself.", status: "green",
+    ev: "Stored per resume; used by every match.", gap: "" },
+  { id: "targets", lane: "user", col: 3, kind: "you", title: "Tell it what you want", text: "Roles, cities and companies to follow. Optional morning search.", status: "green",
+    ev: "Settings saved and used in a real search run.", gap: "" },
+  // 3 Find jobs
+  { id: "searchnow", lane: "auto", col: 4, kind: "auto", title: "Search now", text: "Checks every followed company's job board when you click.", status: "green",
+    ev: "Run against real job boards and saved to the database.", gap: "" },
+  { id: "boardsA", lane: "ext", col: 4, kind: "ext", title: "Company job boards (set 1)", text: "Greenhouse · Lever · Ashby. Official, free, public.", status: "green",
+    ev: "Live test: Stripe, Palantir and Notion — 1,243 real openings read, 223 matched the roles.", gap: "" },
+  { id: "nightly", lane: "auto", col: 5, kind: "auto", title: "Morning auto-search", text: "Same search every morning, by itself.", status: "blue",
+    ev: "Scheduler code is written and compiles.", gap: "Never left running overnight; needs a second process (worker) running." },
+  { id: "boardsB", lane: "ext", col: 5, kind: "ext", title: "Company job boards (set 2)", text: "SmartRecruiters · Workable · Recruitee (e.g. Bosch, Hugging Face).", status: "blue",
+    ev: "Live job lists fetched (Bosch: 113 jobs for your roles; Hugging Face: 2 matches).", gap: "A full search-and-save run hasn't been done for these three yet." },
+  { id: "paste", lane: "user", col: 5, kind: "you", title: "Paste any job ad", text: "From LinkedIn, Naukri, Indeed or anywhere else.", status: "green",
+    ev: "The browser test pastes a job ad and gets a match.", gap: "" },
+  { id: "bigsites", lane: "ext", col: 6, kind: "ext", title: "LinkedIn · Naukri · Indeed", text: "No free official way to read or apply. Not connected, on purpose.", status: "grey",
+    ev: "Their official options were checked: partner-only, paid, or against their rules for bots.", gap: "You copy the ad in by hand (stage 3.4)." },
+  { id: "prefilter", lane: "auto", col: 6, kind: "auto", title: "Free pre-filter", text: "Keeps your roles & cities, skips jobs already seen. No AI cost.", status: "green",
+    ev: "Unit tests plus a real run (1,243 → 223). Max 25 new jobs analysed per run.", gap: "" },
+  { id: "readad", lane: "ai", col: 6, kind: "ai", title: "AI reads the job ad", text: "Required vs nice-to-have. 'Java or Kotlin' counts once. Invented skills are dropped.", status: "blue", tag: "test mode only",
+    ev: "The rules that drop invented skills are unit-tested; the full flow works in test mode.", gap: "Real AI reading of job ads has never run." },
+  // 4 Decide
+  { id: "gate", lane: "platform", col: 7, kind: "app", shape: "decision", title: "Have 40%+ of the required skills?", status: "green",
+    ev: "Exact rule (39.6% fails, 40% passes), unit-tested; used everywhere.", gap: "" },
+  { id: "ihave", lane: "user", col: 7, kind: "you", title: "“I have this”", text: "Confirm a missing skill with a short note; the match updates.", status: "green",
+    ev: "Browser test: confirm a skill and see the change.", gap: "" },
+  { id: "noteligible", lane: "platform", col: 8, kind: "app", shape: "outcome", title: "Not eligible (yet)", text: "Shows what's missing and how many more skills you need.", status: "green",
+    ev: "Shown on every job page.", gap: "" },
+  { id: "pick", lane: "user", col: 8, kind: "you", title: "Pick a job", text: "You decide which jobs to go for. Approval checkpoint.", status: "green",
+    ev: "'Ready to apply' list and job page (browser test).", gap: "" },
+  // 5 Prepare
+  { id: "limit", lane: "platform", col: 9, kind: "app", shape: "decision", title: "Free monthly limit left?", status: "green",
+    ev: "Tested: with a limit of 2 the 3rd application was blocked; a VIP pass lifted it. Free = 20 applications + 20 tailored resumes / month.", gap: "" },
+  { id: "pass", lane: "user", col: 9, kind: "you", title: "Upgrade or use a VIP pass", text: "Pro, VIP pass (pay own usage) or VIP+ (free).", status: "green",
+    ev: "Pass codes tested: redeem, can't reuse, can't exceed uses.", gap: "Paying for Pro is not tested (see Stripe)." },
+  { id: "stripe", lane: "ext", col: 9, kind: "ext", title: "Stripe payments", text: "Pro subscription and monthly VIP usage bills.", status: "blue", tag: "needs your keys",
+    ev: "Checkout, billing portal and VIP invoicing code is written.", gap: "No real or test card has ever been charged." },
+  { id: "tailor", lane: "ai", col: 10, kind: "ai", title: "AI tailors your resume", text: "Rewrites up to 8 lines and the summary for this job.", status: "blue", tag: "test mode only",
+    ev: "Flow works in test mode (lines kept as they are).", gap: "The real rewrite has never run." },
+  { id: "factcheck", lane: "auto", col: 10, kind: "auto", title: "Fact-check every change", text: "No new numbers, skills or bigger titles. If it fails, your original line stays.", status: "green",
+    ev: "9 unit tests cover invented numbers, 'contributed' → 'led', and fake skills.", gap: "The extra AI fact-check pass only runs with the real AI (not yet run)." },
+  { id: "review", lane: "user", col: 10, kind: "you", title: "Review & download", text: "Old vs new side by side, restore any line, Word or PDF.", status: "green",
+    ev: "Browser test downloads the Word file.", gap: "" },
+  { id: "bots", lane: "ext", col: 10, kind: "ext", title: "Bot applying on job sites", text: "Not built, by design: breaks site rules and risks account bans.", status: "grey",
+    ev: "Decision recorded in the plan documents.", gap: "" },
+  // 6 Apply
+  { id: "how", lane: "platform", col: 11, kind: "app", shape: "decision", title: "How do you apply?", status: "green",
+    ev: "Job page offers the official page or email.", gap: "" },
+  { id: "official", lane: "user", col: 11, kind: "you", title: "Apply on the official page", text: "One click opens the company's page. You press submit.", status: "green",
+    ev: "Browser test: open the page and mark as applied.", gap: "" },
+  { id: "career", lane: "ext", col: 11, kind: "ext", title: "Company career site", text: "Receives your application from you, not a bot.", status: "green",
+    ev: "Official links come from the job boards themselves.", gap: "" },
+  { id: "oldworker", lane: "auto", col: 11, kind: "auto", title: "Old auto-apply worker", text: "Left from the first version. Nothing uses it.", status: "orange",
+    ev: "Code exists (assisted mode only, never submits). No part of the app sends work to it.", gap: "Remove or reuse later." },
+  { id: "draft", lane: "auto", col: 12, kind: "auto", title: "Draft the email", text: "Finds the address in the ad, writes the email, attaches your resume.", status: "green",
+    ev: "Draft and safety checks tested on the database. Free, no AI.", gap: "" },
+  { id: "send", lane: "user", col: 12, kind: "you", title: "Approve & send", text: "You edit it and confirm. Max 20 emails a day.", status: "blue", tag: "needs your setup",
+    ev: "Two-step confirm screen is built.", gap: "No email has ever been sent (needs Gmail connected)." },
+  { id: "gmail", lane: "ext", col: 12, kind: "ext", title: "Your Gmail", text: "Sends from your own address. Can't read your inbox.", status: "blue", tag: "needs your setup",
+    ev: "Connection and sending code written; email format tested.", gap: "Needs your free Google Cloud setup; never used for real." },
+  // 7 Track & learn
+  { id: "tracker", lane: "platform", col: 13, kind: "app", title: "Application tracker", text: "Every application in one list, with dates.", status: "green",
+    ev: "Browser test.", gap: "" },
+  { id: "replies", lane: "user", col: 13, kind: "you", title: "Record replies", text: "Interview, offer, rejected, withdrew.", status: "green",
+    ev: "Browser test records an interview.", gap: "" },
+  { id: "alert", lane: "auto", col: 13, kind: "auto", title: "Morning WhatsApp alert", text: "Only if you messaged in the last 24 hours (the free window).", status: "blue", tag: "needs your setup",
+    ev: "Simulated test: sent inside the window, NOT sent after it closed or after STOP.", gap: "Needs WhatsApp keys and the morning search running." },
+  { id: "learn", lane: "platform", col: 14, kind: "app", title: "Learn what works", text: "Response rate; best channel after 5+ applications.", status: "green",
+    ev: "Stats tested on the database.", gap: "Simple numbers only; it doesn't change your search by itself." },
+  // 8 Assistant, plans & safety
+  { id: "chat", lane: "user", col: 15, kind: "you", title: "Chat with the assistant", text: "In the app, or on WhatsApp.", status: "blue",
+    ev: "Chat page built and compiles.", gap: "The chat page hasn't been clicked through in a browser test yet." },
+  { id: "agent", lane: "ai", col: 15, kind: "ai", title: "Assistant agent", text: "Plans steps and uses tools: find jobs, list matches, tailor, record.", status: "blue", tag: "test mode only",
+    ev: "Test-mode commands answer from real data; the WhatsApp flow was tested with WhatsApp simulated.", gap: "The real AI agent has never run." },
+  { id: "plans", lane: "platform", col: 15, kind: "app", title: "Plans & cost limits", text: "Free · Pro · VIP pass · VIP+, plus a daily AI spending cap per user.", status: "green",
+    ev: "Limits, passes and spending caps tested on the database.", gap: "" },
+  { id: "vipbill", lane: "auto", col: 15, kind: "auto", title: "Monthly VIP usage bill", text: "Bills VIP users their own AI cost.", status: "blue", tag: "needs your keys",
+    ev: "Script written; safe to re-run (no double charges by design).", gap: "Never run against Stripe." },
+  { id: "whatsapp", lane: "ext", col: 15, kind: "ext", title: "WhatsApp (Meta)", text: "1,000 free replies a month; the app stops at 950.", status: "blue", tag: "needs your setup",
+    ev: "Link code, STOP/START, duplicate and forged-message protection tested with WhatsApp simulated.", gap: "Needs Meta keys and a public HTTPS web address." },
+  { id: "privacy", lane: "user", col: 16, kind: "you", title: "Your data", text: "Download everything or delete your account.", status: "green",
+    ev: "Browser test downloads the data and deletes the account.", gap: "" },
+  { id: "owner", lane: "platform", col: 16, kind: "app", title: "Owner page", text: "Create passes, change plans, see cost per user.", status: "blue",
+    ev: "Built and compiles.", gap: "Not opened yet: set OWNER_EMAILS to your email first." },
+  { id: "guards", lane: "auto", col: 16, kind: "auto", title: "Safety guards", text: "Login & sign-up limits, spending caps, message checks.", status: "green",
+    ev: "Rate limiter tested (5 allowed, 2 blocked); 62 automated tests pass.", gap: "" },
+  // 9 Go live
+  { id: "users", lane: "user", col: 17, kind: "you", title: "First real users", text: "Nobody outside testing has used it yet.", status: "grey",
+    ev: "No production data exists.", gap: "Invite a few people once it's online." },
+  { id: "storage", lane: "platform", col: 17, kind: "app", title: "Online file storage", text: "Resumes are only on this computer's disk.", status: "red",
+    ev: "Only a local-disk storage driver exists.", gap: "Add cloud storage (e.g. Cloudflare R2) before launch." },
+  { id: "realai", lane: "ai", col: 17, kind: "ai", title: "Real AI switched on", text: "Add your API key and set live mode, then test.", status: "red",
+    ev: "Project is in test mode (AI_MODE=mock).", gap: "Blocks every AI step from being verified." },
+  { id: "monitor", lane: "auto", col: 17, kind: "auto", title: "Error alerts", text: "Nobody is told if something breaks.", status: "red",
+    ev: "Logs only go to the screen; no alerting service.", gap: "Add an error-alert service before launch." },
+  { id: "hosting", lane: "ext", col: 17, kind: "ext", title: "Hosting & web address", text: "Runs only on this PC. WhatsApp & payments need HTTPS.", status: "red",
+    ev: "No deployment exists. Automatic code checks do run on GitHub.", gap: "Pick hosting and a domain." },
+  { id: "launch", lane: "platform", col: 18, kind: "app", shape: "outcome", title: "Launch to real users", text: "Blocked by the red items. Next stage: Alpha.", status: "red",
+    ev: "See maturity bar at the top.", gap: "Clear the red items (online file storage, real AI switched on, error alerts, hosting, and 1.2 password reset), then run with a few real users." },
+];
+// type: main | loop | no | opt | block
+const E = [
+  ["signup", "upload", "main"], ["upload", "store", "main"], ["store", "analyze", "main"], ["analyze", "ok", "main"],
+  ["ok", "profile", "main", "yes"], ["ok", "retry", "no", "no"], ["retry", "analyze", "loop", "try again"],
+  ["profile", "targets", "main"], ["targets", "searchnow", "main"], ["targets", "nightly", "opt", "every morning"],
+  ["nightly", "searchnow", "opt"], ["searchnow", "boardsA", "main"], ["searchnow", "boardsB", "main"],
+  ["boardsA", "prefilter", "main"], ["boardsB", "prefilter", "main"], ["bigsites", "paste", "opt", "you copy the ad"],
+  ["paste", "readad", "main"], ["prefilter", "readad", "main", "new jobs only"], ["readad", "gate", "main"],
+  ["gate", "pick", "main", "yes"], ["gate", "ihave", "no", "1–2 short"], ["ihave", "gate", "loop", "re-check"],
+  ["gate", "noteligible", "no", "no"], ["pick", "limit", "main"], ["limit", "tailor", "main", "yes"],
+  ["limit", "pass", "no", "limit reached"], ["pass", "stripe", "opt", "pay"], ["pass", "limit", "loop", "unlocked"],
+  ["tailor", "factcheck", "main"], ["factcheck", "review", "main"], ["review", "how", "main"],
+  ["how", "official", "main", "company page"], ["official", "career", "main", "you submit"],
+  ["how", "draft", "main", "by email"], ["draft", "send", "main"], ["send", "gmail", "main"],
+  ["how", "bots", "opt", "never"], ["career", "tracker", "main"], ["gmail", "tracker", "main"],
+  ["tracker", "replies", "main"], ["replies", "learn", "main"], ["learn", "targets", "loop", "adjust what you look for"],
+  ["nightly", "alert", "opt", "new jobs"], ["alert", "whatsapp", "opt"], ["chat", "agent", "main"],
+  ["whatsapp", "chat", "opt"], ["agent", "plans", "opt", "checks limits"], ["owner", "plans", "opt"],
+  ["storage", "launch", "block"], ["realai", "launch", "block"],
+  ["monitor", "launch", "block"], ["hosting", "launch", "block"], ["users", "launch", "opt"],
+];
+
+/* ───────────── Numbering: phase.step, ordered by column then lane ───────────── */
+const laneIdx = Object.fromEntries(LANES.map((l, i) => [l.key, i]));
+for (const p of PHASES) {
+  N.filter((n) => n.col >= p.from && n.col <= p.to)
+    .sort((a, b) => a.col - b.col || laneIdx[a.lane] - laneIdx[b.lane])
+    .forEach((n, i) => (n.num = `${p.n}.${i + 1}`));
+}
+
+/* ───────────── Maturity (evidence-based) ───────────── */
+const STAGES = ["Prototype", "MVP", "Alpha", "Beta", "Production ready", "Production live"];
+const HERE = 1; // MVP
+document.getElementById("track").innerHTML = STAGES.map((s, i) =>
+  `<div class="${i < HERE ? "done" : i === HERE ? "here" : ""}">${s}</div>`).join("");
+const count = (s) => N.filter((n) => n.status === s).length;
+document.getElementById("matnote").innerHTML =
+  `<b>Stage: MVP.</b> The whole journey works end-to-end in a real browser, but in <b>free test mode</b> (sample AI answers). ` +
+  `Not Alpha yet: real AI never run, not online, no real users, ${count("red")} launch blockers. ` +
+  `Proof: 62 automated tests + 1 full browser test pass; GitHub checks pass (the 2 newest changes aren't pushed yet).`;
+
+/* ───────────── Legend with live counts (click to highlight) ───────────── */
+let focus = null;
+const legend = document.getElementById("legend");
+legend.innerHTML = Object.entries(STATUS).map(([k, v]) =>
+  `<button data-s="${k}" class="s-${k}" title="${v.desc}"><i style="background:var(--c)"></i>${v.label} <b>${count(k)}</b></button>`).join("");
+legend.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  focus = focus === b.dataset.s ? null : b.dataset.s;
+  legend.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.s === focus));
+  applyFocus();
+});
+
+/* ───────────── Geometry ───────────── */
+const LABEL_W = 170, COL_W = 250, LANE_H = 178, HEADER_H = 74, NODE_W = 212, NODE_H = 128, DIA = 120;
+const COLS = 19;
+const W = LABEL_W + COLS * COL_W, H = HEADER_H + LANES.length * LANE_H;
+const byId = Object.fromEntries(N.map((n) => [n.id, n]));
+for (const n of N) {
+  const cx = LABEL_W + n.col * COL_W + COL_W / 2, cy = HEADER_H + laneIdx[n.lane] * LANE_H + LANE_H / 2;
+  const w = n.shape === "decision" ? DIA * 1.45 : NODE_W, h = n.shape === "decision" ? DIA : NODE_H;
+  Object.assign(n, { cx, cy, w, h, x: cx - w / 2, y: cy - h / 2 });
+}
+
+const svg = document.getElementById("canvas");
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// Arrow markers per edge type
+const defs = el("defs", {}, svg);
+for (const [t, varName] of [["main", "--edge"], ["loop", "--accent"], ["no", "--red"], ["opt", "--grey"], ["block", "--red"]]) {
+  const m = el("marker", { id: `arr-${t}`, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+  el("path", { d: "M0,0 L10,5 L0,10 z", style: `fill:var(${varName})` }, m);
+}
+const world = el("g", { id: "world" }, svg);
+
+// Lanes
+LANES.forEach((l, i) => {
+  const y = HEADER_H + i * LANE_H;
+  el("rect", { x: 0, y, width: W, height: LANE_H, class: `lane-bg-${i}` }, world);
+  el("rect", { x: 8, y: y + 8, width: LABEL_W - 16, height: LANE_H - 16, rx: 12, class: "lane-label" }, world);
+  const t = el("text", { x: 22, y: y + LANE_H / 2 - 4, class: "lane-title" }, world); t.textContent = l.title;
+  const s = el("text", { x: 22, y: y + LANE_H / 2 + 16, class: "lane-sub" }, world); s.textContent = l.sub;
+});
+// Phases (header band + column dividers)
+PHASES.forEach((p) => {
+  const x = LABEL_W + p.from * COL_W + 6, w = (p.to - p.from + 1) * COL_W - 12;
+  el("rect", { x, y: 8, width: w, height: HEADER_H - 16, rx: 12, class: "phase-bg" }, world);
+  el("circle", { cx: x + 26, cy: HEADER_H / 2, r: 15, class: "phase-num" }, world);
+  const n = el("text", { x: x + 26, y: HEADER_H / 2 + 5, "text-anchor": "middle", class: "phase-num-t" }, world); n.textContent = p.n;
+  const t = el("text", { x: x + 50, y: HEADER_H / 2 - 2, class: "phase-t" }, world); t.textContent = p.title;
+  const s = el("text", { x: x + 50, y: HEADER_H / 2 + 15, class: "phase-s" }, world); s.textContent = p.sub;
+  if (p.from > 0) el("line", { x1: LABEL_W + p.from * COL_W, x2: LABEL_W + p.from * COL_W, y1: HEADER_H, y2: H, class: "grid" }, world);
+});
+
+/* ───────────── Edges ───────────── */
+const edgeLayer = el("g", {}, world);
+const labelLayer = el("g", {}, world);
+const bez = (p0, p1, p2, p3, t) => {
+  const u = 1 - t;
+  return [0, 1].map((k) => u * u * u * p0[k] + 3 * u * u * t * p1[k] + 3 * u * t * t * p2[k] + t * t * t * p3[k]);
+};
+function route(a, b) {
+  const la = laneIdx[a.lane], lb = laneIdx[b.lane];
+  if (b.col > a.col) { // forward: right side -> left side
+    const p0 = [a.x + a.w, a.cy], p3 = [b.x, b.cy], dx = Math.max(40, (p3[0] - p0[0]) / 2);
+    return [p0, [p0[0] + dx, p0[1]], [p3[0] - dx, p3[1]], p3];
+  }
+  if (b.col === a.col) { // same column: vertical
+    const down = lb > la;
+    const p0 = [a.cx, down ? a.y + a.h : a.y], p3 = [b.cx, down ? b.y : b.y + b.h];
+    const off = (p3[1] - p0[1]) / 2;
+    return [p0, [p0[0] + 18, p0[1] + off], [p3[0] + 18, p3[1] - off], p3];
+  }
+  // backward loop: leave from top (or bottom), arc over, enter target from the same side
+  const below = lb > la || (lb === la && la >= 2);
+  const p0 = [a.cx, below ? a.y + a.h : a.y], p3 = [b.cx + 20, below ? b.y + b.h : b.y];
+  const lift = below ? 70 : -70;
+  return [p0, [p0[0], p0[1] + lift], [p3[0], p3[1] + lift], p3];
+}
+const edges = E.map(([from, to, type, label]) => {
+  const a = byId[from], b = byId[to];
+  const pts = route(a, b);
+  const d = `M${pts[0]} C${pts[1]} ${pts[2]} ${pts[3]}`;
+  const path = el("path", { d, class: `edge ${type === "main" ? "" : type}`, "marker-end": `url(#arr-${type})` }, edgeLayer);
+  let g = null;
+  if (label) {
+    const [mx, my] = bez(...pts, 0.5);
+    g = el("g", { class: "elabel" }, labelLayer);
+    const w = label.length * 6.1 + 14;
+    el("rect", { x: mx - w / 2, y: my - 10, width: w, height: 20, rx: 10 }, g);
+    const t = el("text", { x: mx, y: my + 4, "text-anchor": "middle" }, g); t.textContent = label;
+  }
+  return { from, to, path, g };
+});
+
+/* ───────────── Nodes ───────────── */
+const KIND = { you: "YOU", app: "APP", ai: "AI", auto: "AUTO", ext: "OUTSIDE" };
+const nodeLayer = el("g", {}, world);
+for (const n of N) {
+  const g = el("g", { class: `node-wrap s-${n.status}`, tabindex: 0, role: "button", "aria-label": `${n.num} ${n.title}: ${STATUS[n.status].label}` }, nodeLayer);
+  n.g = g;
+  if (n.shape === "decision") {
+    g.classList.add("dia-wrap");
+    el("polygon", { points: `${n.cx},${n.y} ${n.x + n.w},${n.cy} ${n.cx},${n.y + n.h} ${n.x},${n.cy}`, class: "dia" }, g);
+    const fo = el("foreignObject", { x: n.x + n.w * 0.18, y: n.y + n.h * 0.2, width: n.w * 0.64, height: n.h * 0.6 }, g);
+    fo.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:3px;font-family:var(--font);color:var(--fg)">
+      <span class="num" style="font-size:10px;font-weight:800;color:var(--c)">${n.num} · DECISION</span>
+      <span style="font-size:12px;font-weight:700;line-height:1.2">${esc(n.title)}</span></div>`;
+  } else {
+    const fo = el("foreignObject", { x: n.x, y: n.y, width: n.w, height: n.h }, g);
+    fo.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" class="node ${n.shape === "outcome" ? "outcome" : ""}">
+      <div class="hd"><span class="num">${n.num}</span><span class="chip ${n.kind === "you" ? "you" : ""} kind">${KIND[n.kind]}</span></div>
+      <div class="t">${esc(n.title)}</div>
+      <div class="d">${esc(n.text || "")}</div>
+      <div class="st"><span class="pill">${STATUS[n.status].label}</span>${n.tag ? `<span class="tag">${esc(n.tag)}</span>` : ""}</div></div>`;
+  }
+  const open = () => showDetails(n);
+  g.addEventListener("click", (e) => { if (!moved) open(); e.stopPropagation(); });
+  g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+}
+
+/* ───────────── Details drawer ───────────── */
+const drawer = document.getElementById("drawer");
+function showDetails(n) {
+  const into = E.filter((e) => e[1] === n.id).map((e) => byId[e[0]]);
+  const out = E.filter((e) => e[0] === n.id).map((e) => byId[e[1]]);
+  const list = (xs) => xs.length ? xs.map((x) => `${x.num} ${esc(x.title)}`).join("<br>") : "—";
+  drawer.innerHTML = `<button class="close" id="dclose">Close ✕</button>
+    <div class="s-${n.status}"><span class="pill">${STATUS[n.status].label}</span> ${n.tag ? `<span class="tag">${esc(n.tag)}</span>` : ""}</div>
+    <h2>${n.num} ${esc(n.title)}</h2>
+    <div class="sec"><h3>What happens</h3><p>${esc(n.text || n.title)}</p></div>
+    <div class="sec"><h3>Who does it</h3><p>${{ you: "You (manual)", app: "The ApplyPilot app", ai: "AI (Claude)", auto: "Automation, no AI", ext: "An outside service" }[n.kind]}</p></div>
+    <div class="sec"><h3>Evidence</h3><p>${esc(n.ev || "—")}</p></div>
+    <div class="sec"><h3>What's missing</h3><p>${esc(n.gap || "Nothing known.")}</p></div>
+    <div class="sec"><h3>Comes from</h3><p>${list(into)}</p></div>
+    <div class="sec"><h3>Leads to</h3><p>${list(out)}</p></div>`;
+  drawer.hidden = false;
+  document.getElementById("dclose").onclick = () => (drawer.hidden = true);
+  focusNode(n.id);
+}
+function focusNode(id) {
+  const linked = new Set([id]);
+  for (const e of E) { if (e[0] === id) linked.add(e[1]); if (e[1] === id) linked.add(e[0]); }
+  for (const n of N) n.g.classList.toggle("dimmed", !linked.has(n.id));
+  for (const e of edges) { const on = e.from === id || e.to === id; e.path.classList.toggle("dimmed", !on); e.g?.classList.toggle("dimmed", !on); }
+}
+function applyFocus() {
+  drawer.hidden = true;
+  for (const n of N) n.g.classList.toggle("dimmed", Boolean(focus) && n.status !== focus);
+  for (const e of edges) { const dim = Boolean(focus); e.path.classList.toggle("dimmed", dim); e.g?.classList.toggle("dimmed", dim); }
+}
+svg.addEventListener("click", () => { if (!moved && !focus) { drawer.hidden = true; for (const n of N) n.g.classList.remove("dimmed"); for (const e of edges) { e.path.classList.remove("dimmed"); e.g?.classList.remove("dimmed"); } } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") drawer.hidden = true; });
+
+/* ───────────── Zoom & pan ───────────── */
+let k = 1, tx = 0, ty = 0, moved = false;
+const apply = () => world.setAttribute("transform", `translate(${tx},${ty}) scale(${k})`);
+function fit() {
+  const r = svg.getBoundingClientRect();
+  k = Math.min(r.width / W, r.height / H) * 0.98;
+  tx = (r.width - W * k) / 2; ty = (r.height - H * k) / 2; apply();
+}
+function start() {
+  const r = svg.getBoundingClientRect();
+  k = Math.max(0.55, Math.min(1, r.height / H)); tx = 10; ty = Math.max(0, (r.height - H * k) / 2); apply();
+}
+function zoomAt(f, px, py) {
+  const nk = Math.min(3, Math.max(0.12, k * f));
+  tx = px - ((px - tx) * nk) / k; ty = py - ((py - ty) * nk) / k; k = nk; apply();
+}
+svg.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const r = svg.getBoundingClientRect();
+  zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+let drag = null;
+svg.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, tx, ty }; moved = false; });
+window.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) { moved = true; svg.classList.add("drag"); }
+  tx = drag.tx + dx; ty = drag.ty + dy; apply();
+});
+window.addEventListener("pointerup", () => { drag = null; svg.classList.remove("drag"); setTimeout(() => (moved = false), 0); });
+const center = (f) => { const r = svg.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); };
+document.getElementById("zin").onclick = () => center(1.25);
+document.getElementById("zout").onclick = () => center(0.8);
+document.getElementById("fit").onclick = fit;
+document.getElementById("read").onclick = start;
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest?.("input,textarea")) return;
+  if (e.key === "+" || e.key === "=") center(1.25);
+  if (e.key === "-") center(0.8);
+  if (e.key === "0") fit();
+});
+window.addEventListener("resize", fit);
+fit();
+</script>
+</body>
+</html>
