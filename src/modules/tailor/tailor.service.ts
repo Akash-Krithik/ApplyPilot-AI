@@ -14,6 +14,7 @@ import {
   type Patch,
   type TailorOutput,
 } from "./tailor.types";
+import { assertCanTailor } from "@/modules/plans/entitlements";
 import { checkRewrite, checkSummary, groundedSkills, isGrounded, renderTailored } from "./verify";
 
 /** Bump when prompts, checks or rendering change. */
@@ -66,6 +67,12 @@ export async function generateTailoredResume(userId: string, jobId: string): Pro
     ...new Set([...groups.flatMap((g) => g.anyOf), ...job.preferredSkills, ...resume.skills.map((s) => s.skill)]),
   ];
   const model = env.AI_MODE === "mock" ? "mock" : modelForTier("writer");
+  // Free-plan cap counts NEW tailored resumes; regenerating an existing one is free.
+  const already = await db.tailoredResume.findFirst({
+    where: { resumeId: resume.id, jobTargetId: job.id },
+    select: { id: true },
+  });
+  if (!already) await assertCanTailor(userId);
 
   const { output } = await runStep(
     {

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { redisConnection } from "@/modules/applications/autoapply/autoapply.queue";
 import { discoverJobs } from "./discovery.service";
+import { notifyNewJobs } from "@/modules/whatsapp/whatsapp.service";
 
 /**
  * Nightly auto-find (standalone process — run via `npm run worker:discovery`).
@@ -22,7 +23,9 @@ async function runAll() {
   logger.info("Nightly discovery starting", { users: users.length });
   for (const { userId } of users) {
     try {
-      await discoverJobs(userId);
+      const report = await discoverJobs(userId);
+      // Free WhatsApp heads-up only if the user messaged us in the last 24h.
+      await notifyNewJobs(userId, report.eligible);
     } catch (err) {
       logger.error("Discovery failed for user", { userId, error: String(err) });
     }

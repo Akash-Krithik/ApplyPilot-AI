@@ -21,6 +21,10 @@ assisted auto-apply.
    (no new numbers, skills or bigger titles) and can be restored; print to PDF.
 5. **Apply** — open the official application page in one click, or send an
    approved email from the user's own Gmail; track outcomes (interview, offer…).
+6. **Assistant** — a tool-using AI agent in the app and on WhatsApp (kept inside
+   Meta's free tier) that finds jobs, tailors resumes and tracks applications.
+7. **Plans** — Free (monthly caps), Pro, VIP pass (pays own usage) and VIP+ (free);
+   see [`docs/GROWTH_PLAN.md`](docs/GROWTH_PLAN.md).
 
 ApplyPilot never submits applications by bot: LinkedIn, Naukri and Indeed offer
 no free official apply API, and automating them breaks their terms.
@@ -80,6 +84,7 @@ npm run worker:autoapply   # (separate terminal) auto-apply worker
 | `npm run db:studio`         | Prisma Studio                        |
 | `npm run worker:autoapply`  | Run the auto-apply queue worker      |
 | `npm run worker:discovery`  | Nightly auto-find scheduler          |
+| `npm run billing:vip-invoices` | Bill VIP users for last month's AI usage (Stripe) |
 | `npm run test:e2e`          | Browser test of the full funnel (run against a server with `AI_MODE=mock`; set `E2E_BASE_URL`) |
 
 ## ⚠️ A note on auto-apply & compliance

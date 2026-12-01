@@ -25,7 +25,8 @@
     "worker:autoapply": "tsx src/modules/applications/autoapply/autoapply.worker.ts",
     "prepare": "prisma generate",
     "worker:discovery": "tsx src/modules/jobs/discovery/discovery.worker.ts",
-    "test:e2e": "tsx e2e/core-funnel.e2e.ts"
+    "test:e2e": "tsx e2e/core-funnel.e2e.ts",
+    "billing:vip-invoices": "tsx --env-file=.env scripts/vip-invoices.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.111.0",

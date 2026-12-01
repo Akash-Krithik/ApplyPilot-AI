@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
 import { SignOutButton } from "./sign-out-button";
+import { isOwnerEmail } from "@/modules/plans/entitlements";
 
 /**
  * Protected dashboard shell. Middleware already guards `/dashboard/*`; this is a
@@ -23,6 +24,9 @@ export default async function DashboardLayout({
             ApplyPilot&nbsp;AI
           </Link>
           <nav className="-mx-1 flex items-center gap-4 overflow-x-auto px-1 text-sm whitespace-nowrap opacity-80">
+            <Link href="/dashboard/assistant" className="hover:opacity-100">
+              Assistant
+            </Link>
             <Link href="/dashboard/resumes" className="hover:opacity-100">
               Resumes
             </Link>
@@ -35,6 +39,11 @@ export default async function DashboardLayout({
             <Link href="/dashboard/settings" className="hover:opacity-100">
               Settings
             </Link>
+            {isOwnerEmail(session.user.email) && (
+              <Link href="/dashboard/admin" className="hover:opacity-100">
+                Owner
+              </Link>
+            )}
           </nav>
         </div>
         <div className="flex items-center gap-4 text-sm">

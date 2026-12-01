@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { env } from "../env";
 
 /**
  * Per-user daily AI spend cap.
@@ -27,15 +26,10 @@ export function utcDay(d: Date = new Date()): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Today's cap for a user, derived from their subscription. */
+/** Today's cap for a user, derived from their plan (see modules/plans). */
 export async function dailyCapMicros(userId: string): Promise<number> {
-  const sub = await db.subscription.findUnique({
-    where: { userId },
-    select: { plan: true, status: true },
-  });
-  const isPro = sub?.plan === "PRO" && sub.status === "ACTIVE";
-  const usd = isPro ? env.AI_DAILY_BUDGET_USD_PRO : env.AI_DAILY_BUDGET_USD_FREE;
-  return Math.round(usd * 1_000_000);
+  const { getEntitlements } = await import("@/modules/plans/entitlements");
+  return (await getEntitlements(userId)).dailyAiBudgetMicros;
 }
 
 /**

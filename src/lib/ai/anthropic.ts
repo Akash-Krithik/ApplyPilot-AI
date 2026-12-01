@@ -7,18 +7,16 @@ import { dailyCapMicros, reserveBudget, settleBudget, utcDay } from "./budget";
 import { costMicros, worstCaseMicros, PRICE_VERSION, type AiTier } from "./pricing";
 
 /**
- * Anthropic (Claude) client + the ONE metered entry point for model calls.
+ * Anthropic (Claude) client + the metered entry points for ALL model calls.
  *
- * Every call through `generateStructured`:
+ * Every call through `meteredCreate` (and the helpers built on it):
  *   1. picks the model for its tier (cheap models for bulk work),
  *   2. atomically reserves worst-case cost against the user's daily budget and
  *      records an AiAttempt row BEFORE dispatch (crash-auditable),
- *   3. uses native structured outputs (`output_config.format`) + explicit effort,
- *   4. treats `refusal` / `max_tokens` as incomplete (never as usable output),
- *   5. re-validates with Zod, then settles actual cost from `usage`.
- *
- * Notes: thinking is left at each model's default (adaptive on the 5.5 family);
- * sampling params are not sent. Do not append date suffixes to model IDs.
+ *   3. sends explicit effort; thinking stays at each model's default,
+ *   4. settles actual cost from `usage` (refusal / max_tokens are billed but
+ *      flagged INCOMPLETE).
+ * Do not append date suffixes to model IDs.
  */
 const globalForAnthropic = globalThis as unknown as { anthropic?: Anthropic };
 
@@ -63,55 +61,40 @@ export class AiOutputError extends Error {
   }
 }
 
-export interface StructuredCall<T> {
+type Effort = "low" | "medium" | "high";
+
+export interface MeteredRequest {
   userId: string;
-  /** Short label for metering, e.g. "resume.analyze". */
-  purpose: string;
+  purpose: string; // short label for metering, e.g. "assistant.turn"
   tier: AiTier;
-  effort: "low" | "medium" | "high";
-  system: string;
-  prompt: string;
-  /** JSON Schema in the structured-output subset (additionalProperties: false, explicit required). */
-  jsonSchema: Record<string, unknown>;
-  /** Zod schema the parsed output must satisfy (defense in depth). */
-  schema: z.ZodType<T>;
-  /** Caps billable output INCLUDING thinking. Keep under ~16K for non-streaming calls. */
-  maxTokens: number;
-  /** Reject oversized input instead of silently truncating it. */
-  maxInputChars?: number;
-  /** WorkflowStep this call belongs to, for traceability. */
+  effort: Effort;
+  maxTokens: number; // caps billable output INCLUDING thinking; keep < ~16K (non-streaming)
   stepId?: string;
+  system: string;
+  messages: Anthropic.MessageParam[];
+  tools?: Anthropic.Tool[];
+  outputFormat?: Record<string, unknown>; // JSON schema for structured output
 }
 
-export interface StructuredResult<T> {
-  data: T;
-  model: string;
-  attemptId: string;
-  costMicros: number;
-}
+/** One metered Messages API call. Does NOT throw on refusal/max_tokens: callers decide. */
+export async function meteredCreate(req: MeteredRequest): Promise<{ message: Anthropic.Message; model: string; costMicros: number }> {
+  const model = modelForTier(req.tier);
+  const inputChars =
+    req.system.length + JSON.stringify(req.messages).length + JSON.stringify(req.tools ?? []).length + JSON.stringify(req.outputFormat ?? {}).length;
 
-export async function generateStructured<T>(call: StructuredCall<T>): Promise<StructuredResult<T>> {
-  const model = modelForTier(call.tier);
-  const inputChars = call.system.length + call.prompt.length + JSON.stringify(call.jsonSchema).length;
-
-  if (call.maxInputChars && call.prompt.length > call.maxInputChars) {
-    throw new AiOutputError(`Input too long (${call.prompt.length} chars, max ${call.maxInputChars}).`);
-  }
-
-  // 1–2. Reserve worst case and record the attempt atomically.
   const day = utcDay();
-  const reservedMicros = worstCaseMicros(model, inputChars, call.maxTokens);
-  const capMicros = await dailyCapMicros(call.userId);
+  const reservedMicros = worstCaseMicros(model, inputChars, req.maxTokens);
+  const capMicros = await dailyCapMicros(req.userId);
 
   const attempt = await db.$transaction(async (tx) => {
-    await reserveBudget(tx, { userId: call.userId, day, capMicros, micros: reservedMicros });
+    await reserveBudget(tx, { userId: req.userId, day, capMicros, micros: reservedMicros });
     return tx.aiAttempt.create({
       data: {
-        userId: call.userId,
-        stepId: call.stepId,
-        purpose: call.purpose,
+        userId: req.userId,
+        stepId: req.stepId,
+        purpose: req.purpose,
         model,
-        effort: call.effort,
+        effort: req.effort,
         reservedMicros,
         priceVersion: PRICE_VERSION,
       },
@@ -119,29 +102,24 @@ export async function generateStructured<T>(call: StructuredCall<T>): Promise<St
     });
   });
 
-  const finish = (
-    data: Parameters<typeof db.aiAttempt.update>[0]["data"],
-    actualMicros: number | null,
-  ) =>
+  const finish = (data: Parameters<typeof db.aiAttempt.update>[0]["data"], actualMicros: number | null) =>
     db.$transaction([
       db.aiAttempt.update({ where: { id: attempt.id }, data: { ...data, completedAt: new Date() } }),
       // null = spend unknown: keep the reservation until reconciled.
-      ...(actualMicros === null
-        ? []
-        : [settleBudget({ userId: call.userId, day, reservedMicros, actualMicros })]),
+      ...(actualMicros === null ? [] : [settleBudget({ userId: req.userId, day, reservedMicros, actualMicros })]),
     ]);
 
-  // 3. Call the model.
   let message: Anthropic.Message;
   try {
     message = await anthropic.messages.create({
       model,
-      max_tokens: call.maxTokens,
-      system: call.system,
-      messages: [{ role: "user", content: call.prompt }],
+      max_tokens: req.maxTokens,
+      system: req.system,
+      messages: req.messages,
+      ...(req.tools?.length ? { tools: req.tools } : {}),
       output_config: {
-        effort: call.effort,
-        format: { type: "json_schema", schema: call.jsonSchema },
+        effort: req.effort,
+        ...(req.outputFormat ? { format: { type: "json_schema" as const, schema: req.outputFormat } } : {}),
       },
     });
   } catch (err) {
@@ -150,11 +128,10 @@ export async function generateStructured<T>(call: StructuredCall<T>): Promise<St
     const answered = err instanceof Anthropic.APIError && typeof err.status === "number";
     const error = err instanceof Error ? err.message : String(err);
     await finish({ status: answered ? "FAILED" : "UNKNOWN", error }, answered ? 0 : null);
-    logger.error("AI call failed", { purpose: call.purpose, model, attemptId: attempt.id, error });
+    logger.error("AI call failed", { purpose: req.purpose, model, attemptId: attempt.id, error });
     throw err;
   }
 
-  // 5a. Meter actual usage.
   const usage = {
     inputTokens: message.usage.input_tokens,
     outputTokens: message.usage.output_tokens,
@@ -162,47 +139,72 @@ export async function generateStructured<T>(call: StructuredCall<T>): Promise<St
     cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0,
   };
   const cost = costMicros(model, usage);
-  const metered = {
-    ...usage,
-    costMicros: cost,
-    stopReason: message.stop_reason,
-    providerMessageId: message.id,
-  };
+  const incomplete = message.stop_reason === "refusal" || message.stop_reason === "max_tokens";
+  await finish(
+    { ...usage, costMicros: cost, stopReason: message.stop_reason, providerMessageId: message.id, status: incomplete ? "INCOMPLETE" : "SUCCEEDED" },
+    cost,
+  );
+  if (incomplete) logger.warn("AI call incomplete", { purpose: req.purpose, stopReason: message.stop_reason });
+  else logger.info("AI call succeeded", { purpose: req.purpose, model, costUsd: cost / 1_000_000 });
+  return { message, model, costMicros: cost };
+}
 
-  // 4. Refusal / truncation are billed but never usable.
+export interface StructuredCall<T> {
+  userId: string;
+  purpose: string;
+  tier: AiTier;
+  effort: Effort;
+  system: string;
+  prompt: string;
+  /** JSON Schema in the structured-output subset (additionalProperties: false, explicit required). */
+  jsonSchema: Record<string, unknown>;
+  /** Zod schema the parsed output must satisfy (defense in depth). */
+  schema: z.ZodType<T>;
+  maxTokens: number;
+  /** Reject oversized input instead of silently truncating it. */
+  maxInputChars?: number;
+  stepId?: string;
+}
+
+export interface StructuredResult<T> {
+  data: T;
+  model: string;
+  attemptId?: string;
+  costMicros: number;
+}
+
+/** Structured JSON output with Zod re-validation, built on meteredCreate. */
+export async function generateStructured<T>(call: StructuredCall<T>): Promise<StructuredResult<T>> {
+  if (call.maxInputChars && call.prompt.length > call.maxInputChars) {
+    throw new AiOutputError(`Input too long (${call.prompt.length} chars, max ${call.maxInputChars}).`);
+  }
+  const { message, model, costMicros: cost } = await meteredCreate({
+    userId: call.userId,
+    purpose: call.purpose,
+    tier: call.tier,
+    effort: call.effort,
+    maxTokens: call.maxTokens,
+    stepId: call.stepId,
+    system: call.system,
+    messages: [{ role: "user", content: call.prompt }],
+    outputFormat: call.jsonSchema,
+  });
+
   if (message.stop_reason === "refusal" || message.stop_reason === "max_tokens") {
-    await finish({ ...metered, status: "INCOMPLETE" }, cost);
-    logger.warn("AI call incomplete", { purpose: call.purpose, stopReason: message.stop_reason });
     throw new AiIncompleteError(message.stop_reason);
   }
-
-  // 5b. Parse + validate.
   const text = message.content.find((b) => b.type === "text");
   let parsed: unknown;
   try {
     if (!text || text.type !== "text") throw new Error("No text content in response");
     parsed = JSON.parse(text.text);
   } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
-    await finish({ ...metered, status: "INVALID_OUTPUT", error }, cost);
-    throw new AiOutputError(`AI returned malformed output: ${error}`);
+    throw new AiOutputError(`AI returned malformed output: ${err instanceof Error ? err.message : String(err)}`);
   }
-
   const result = call.schema.safeParse(parsed);
   if (!result.success) {
     const error = result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
-    await finish({ ...metered, status: "INVALID_OUTPUT", error }, cost);
     throw new AiOutputError(`AI output failed validation: ${error}`);
   }
-
-  await finish({ ...metered, status: "SUCCEEDED" }, cost);
-  logger.info("AI call succeeded", {
-    purpose: call.purpose,
-    model,
-    costUsd: cost / 1_000_000,
-    inputTokens: usage.inputTokens,
-    outputTokens: usage.outputTokens,
-  });
-
-  return { data: result.data, model, attemptId: attempt.id, costMicros: cost };
+  return { data: result.data, model, costMicros: cost };
 }

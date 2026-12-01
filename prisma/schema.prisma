@@ -27,18 +27,21 @@ model User {
   updatedAt DateTime @updatedAt
 
   // Relations
-  accounts      Account[]
-  sessions      Session[]
-  resumes       Resume[]
-  subscription  Subscription?
-  jobTargets    JobTarget[]
-  applications  Application[]
-  autoApplyPref AutoApplyPreference?
-  aiAttempts    AiAttempt[]
-  dailyBudgets  DailyBudget[]
-  workflowSteps WorkflowStep[]
-  jobSources    JobSource[]
-  gmail         GmailConnection?
+  accounts        Account[]
+  sessions        Session[]
+  resumes         Resume[]
+  subscription    Subscription?
+  jobTargets      JobTarget[]
+  applications    Application[]
+  autoApplyPref   AutoApplyPreference?
+  aiAttempts      AiAttempt[]
+  dailyBudgets    DailyBudget[]
+  workflowSteps   WorkflowStep[]
+  jobSources      JobSource[]
+  gmail           GmailConnection?
+  whatsapp        WhatsAppContact?
+  chatMessages    ChatMessage[]
+  passRedemptions PassRedemption[]
 
   @@map("users")
 }
@@ -347,6 +350,8 @@ model Subscription {
   stripeSubscriptionId String?            @unique
   currentPeriodEnd     DateTime?
   cancelAtPeriodEnd    Boolean            @default(false)
+  // How the plan was granted: "stripe", "pass:<CODE>" or "owner"
+  grantedBy            String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -357,8 +362,10 @@ model Subscription {
 }
 
 enum Plan {
-  FREE
-  PRO // unlocks auto-apply
+  FREE // capped: monthly applications / tailored resumes, small daily AI limit
+  PRO // paid subscription: no caps, higher daily AI limit
+  VIP // pass holder: every feature unlocked, pays only their own usage (AI cost)
+  VIP_PLUS // owner / invited: everything free, cost covered by the owner
 }
 
 enum SubscriptionStatus {
@@ -517,4 +524,83 @@ model GmailConnection {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("gmail_connections")
+}
+
+// ─────────────────────────────────────────────────────────────
+// VIP passes
+// ─────────────────────────────────────────────────────────────
+
+// A code the owner hands out. Redeeming it sets the user's plan.
+model PassCode {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  plan      Plan // VIP or VIP_PLUS
+  maxUses   Int       @default(1)
+  uses      Int       @default(0)
+  expiresAt DateTime?
+  note      String?
+  createdBy String? // owner email
+  createdAt DateTime  @default(now())
+
+  redemptions PassRedemption[]
+
+  @@map("pass_codes")
+}
+
+model PassRedemption {
+  id        String   @id @default(cuid())
+  passId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  pass PassCode @relation(fields: [passId], references: [id], onDelete: Cascade)
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([passId, userId])
+  @@map("pass_redemptions")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Assistant chat (in-app + WhatsApp)
+// ─────────────────────────────────────────────────────────────
+
+enum ChatChannel {
+  WEB
+  WHATSAPP
+}
+
+model ChatMessage {
+  id          String      @id @default(cuid())
+  userId      String
+  channel     ChatChannel
+  role        String // "user" | "assistant"
+  body        String      @db.Text
+  waMessageId String?     @unique // inbound WhatsApp message id (dedupes webhook retries)
+  createdAt   DateTime    @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([channel, role, createdAt])
+  @@map("chat_messages")
+}
+
+// A user's linked WhatsApp number. Linking proves ownership: the user sends
+// "LINK <code>" from their phone, which also opens the free reply window.
+model WhatsAppContact {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  phone             String?   @unique // E.164 digits, no "+"
+  linkCode          String?   @unique
+  linkCodeExpiresAt DateTime?
+  verifiedAt        DateTime?
+  lastInboundAt     DateTime? // replies are only allowed within 24h of this
+  optedOut          Boolean   @default(false) // user sent STOP
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("whatsapp_contacts")
 }

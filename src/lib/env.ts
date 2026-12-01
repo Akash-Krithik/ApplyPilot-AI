@@ -24,6 +24,30 @@ const envSchema = z.object({
   // Max application emails a user can send per day.
   EMAIL_APPLY_DAILY_LIMIT: z.coerce.number().int().min(0).default(20),
 
+  // ── Plans (see src/modules/plans/entitlements.ts) ──
+  // Comma-separated emails that always get VIP_PLUS (e.g. the owner).
+  OWNER_EMAILS: z.string().default(""),
+  FREE_MONTHLY_APPLICATIONS: z.coerce.number().int().min(0).default(20),
+  FREE_MONTHLY_TAILORS: z.coerce.number().int().min(0).default(20),
+  AI_DAILY_BUDGET_USD_VIP: z.coerce.number().min(0).default(5),
+  AI_DAILY_BUDGET_USD_VIP_PLUS: z.coerce.number().min(0).default(20),
+  // VIP users pay their own AI usage x this factor (1 = exactly at cost).
+  VIP_USAGE_MARKUP: z.coerce.number().min(1).default(1),
+  // In-app assistant messages per user per day.
+  CHAT_DAILY_MESSAGES: z.coerce.number().int().min(0).default(100),
+
+  // ── WhatsApp Cloud API (optional; the assistant also works in-app) ──
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(), // verifies webhook signatures
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(), // webhook setup handshake
+  WHATSAPP_BUSINESS_NUMBER: z.string().optional(), // digits, for wa.me links
+  WHATSAPP_GRAPH_VERSION: z.string().default("v23.0"),
+  // Meta gives 1,000 free service replies per number per month (since Oct 2026
+  // replies beyond that are billed). Stay under it with a safety margin.
+  WHATSAPP_MONTHLY_REPLY_CAP: z.coerce.number().int().min(0).default(950),
+  WHATSAPP_USER_DAILY_REPLY_CAP: z.coerce.number().int().min(0).default(30),
+
   ANTHROPIC_API_KEY: z.string().startsWith("sk-ant-", "Expected an Anthropic API key"),
   // Model per tier (see src/lib/ai/pricing.ts). Cheap models do the bulk work;
   // the "deep" tier is kept out of the daily path.

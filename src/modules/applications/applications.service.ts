@@ -6,8 +6,10 @@ import { db } from "@/lib/db";
  * page (or approves an email), and we record it here.
  */
 
-/** Statuses that mean "the user has applied" (including later outcomes). */
-export const APPLIED_STATUSES: ApplicationStatus[] = ["SUBMITTED", "INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN"];
+import { APPLIED_STATUSES } from "./statuses";
+import { assertCanApply } from "@/modules/plans/entitlements";
+
+export { APPLIED_STATUSES };
 
 const PORTAL_BY_PROVIDER: Record<string, Portal> = {
   GREENHOUSE: "GREENHOUSE",
@@ -37,7 +39,9 @@ export async function markApplied(
     ...(externalRef ? { externalRef } : {}),
   };
 
-  const existing = await db.application.findFirst({ where: { userId, jobTargetId }, select: { id: true } });
+  const existing = await db.application.findFirst({ where: { userId, jobTargetId }, select: { id: true, status: true } });
+  // Free-plan cap applies to NEW applications only (not re-marking one).
+  if (!existing || !APPLIED_STATUSES.includes(existing.status)) await assertCanApply(userId);
   return existing
     ? db.application.update({ where: { id: existing.id }, data })
     : db.application.create({ data: { userId, jobTargetId, ...data } });

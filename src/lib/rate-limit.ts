@@ -48,6 +48,39 @@ export async function rateLimit(key: string, limit: number, windowSec: number): 
   if (count > limit) throw new RateLimitError(ttl > 0 ? ttl : windowSec);
 }
 
+/**
+ * True the first time `key` is seen within `ttlSec` (Redis SET NX), false on
+ * repeats. Used to ignore webhook retries. Fails OPEN (returns true) if Redis
+ * is down, so a message is never silently dropped.
+ */
+export async function onceKey(key: string, ttlSec: number): Promise<boolean> {
+  try {
+    const res = await client().set(`once:${key}`, "1", "EX", ttlSec, "NX");
+    return res === "OK";
+  } catch (err) {
+    logger.warn("onceKey unavailable (allowing)", { error: String(err) });
+    return true;
+  }
+}
+
+/** Increment a monthly counter; returns the new value (null if Redis is down). */
+export async function incrCounter(key: string, ttlSec: number): Promise<number | null> {
+  try {
+    const res = await client().multi().incr(key).expire(key, ttlSec).exec();
+    return Number(res?.[0]?.[1] ?? 0);
+  } catch {
+    return null;
+  }
+}
+
+export async function readCounter(key: string): Promise<number> {
+  try {
+    return Number((await client().get(key)) ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
 /** Best-effort client IP from proxy headers (for per-IP limits). */
 export async function clientIp(): Promise<string> {
   const h = await headers();

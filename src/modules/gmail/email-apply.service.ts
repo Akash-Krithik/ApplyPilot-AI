@@ -6,6 +6,7 @@ import { markApplied } from "@/modules/applications/applications.service";
 import { evaluateJob } from "@/modules/jobs/jobs.groups";
 import { latestAnalyzedResume } from "@/modules/jobs/jobs.service";
 import { isValidEmail } from "./mime";
+import { assertCanApply } from "@/modules/plans/entitlements";
 import { sendFromGmail } from "./gmail.service";
 
 /**
@@ -81,6 +82,7 @@ export async function sendApplicationEmail(
 
   const job = await db.jobTarget.findFirst({ where: { id: jobId, userId }, select: { id: true } });
   if (!job) throw new Error("Job not found.");
+  await assertCanApply(userId); // free-plan monthly cap, checked BEFORE anything is sent
 
   // Daily cap on outgoing application emails (protects the user's Gmail reputation).
   const since = new Date();
